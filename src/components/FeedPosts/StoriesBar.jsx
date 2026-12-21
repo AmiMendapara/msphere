@@ -21,7 +21,8 @@ import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDocs, o
 import { firestore } from "../../firebase/firebase";
 import useAuthStore from "../../store/authStore";
 import useShowToast from "../../hooks/useShowToast";
-import { BsChevronLeft, BsChevronRight, BsEye, BsHeart, BsHeartFill, BsMusicNoteBeamed, BsPlus, BsRepeat, BsSend, BsTrash } from "react-icons/bs";
+import { BsChevronLeft, BsChevronRight, BsEye, BsHeart, BsHeartFill, BsMusicNoteBeamed, BsPlus, BsRepeat, BsSend, BsTrash, BsVolumeMute, BsVolumeUp } from "react-icons/bs";
+
 import { timeAgo } from "../../utils/timeAgo";
 import StoryCreatorModal, { DEFAULT_POS, FONT_STYLES, formatCountdown, STORY_FILTERS, StoryMediaRenderer, TEXT_EFFECTS } from "./StoryCreatorModal";
 
@@ -108,6 +109,8 @@ const StoriesBar = () => {
 	const [viewerSongSec, setViewerSongSec] = useState(0);
 		const [viewersList, setViewersList] = useState([]);
 	const [showViewers, setShowViewers] = useState(false);
+		const [isMuted, setIsMuted] = useState(false);
+
 
 	const handleOpenViewers = async () => {
 		if (!activeStory?.views?.length) {
@@ -174,11 +177,17 @@ const StoriesBar = () => {
 		const clipLen = activeStory.songClipLen || 15;
 		setViewerSongSec(start);
 
-		const audio = viewerAudioRef.current;
+				const audio = viewerAudioRef.current;
 		if (audio) {
 			audio.currentTime = start;
-			audio.play().catch(() => {});
+			audio.muted = isMuted;
+			audio.play().catch(() => {
+				audio.muted = true;
+				setIsMuted(true);
+				audio.play().catch(() => {});
+			});
 		}
+
 
 		const ticker = setInterval(() => {
 			setViewerSongSec((prev) => {
@@ -397,7 +406,25 @@ const StoriesBar = () => {
 				</VStack>
 
 				{groupedStories.map((group, idx) => (
-					<VStack key={group.userId} spacing={1} cursor={"pointer"} minW={"68px"} onClick={() => { setActiveGroupIdx(idx); setActiveStoryIdx(0); }}>
+					<VStack
+	key={group.userId}
+	spacing={1}
+	cursor={"pointer"}
+	minW={"68px"}
+	onClick={() => {
+		setIsMuted(false);
+		const firstSong = group.stories?.[0]?.songURL;
+		if (firstSong) {
+			const unlock = new window.Audio(firstSong);
+			unlock.volume = 0;
+			unlock.play().then(() => unlock.pause()).catch(() => {});
+		}
+		setActiveGroupIdx(idx);
+		setActiveStoryIdx(0);
+		setShowViewers(false);
+	}}
+>
+
 						<Box p={"2px"} borderRadius={"full"} bgGradient='linear(to-tr, cyan.400, purple.500, pink.500)'>
 							<Box p={"2px"} bg={"black"} borderRadius={"full"}><Avatar src={group.profilePicURL} size={"md"} /></Box>
 						</Box>
@@ -413,7 +440,7 @@ const StoriesBar = () => {
 				<ModalContent bg={"black"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.300"} overflow={"hidden"}>
 					{activeStory && (
 						<Box position={"relative"} h={"620px"} display={"flex"} flexDirection={"column"} justifyContent={"space-between"}>
-							{activeStory.songURL && <audio ref={viewerAudioRef} src={activeStory.songURL} loop />}
+							{activeStory.songURL && <audio ref={viewerAudioRef} src={activeStory.songURL} autoPlay loop />}
 
 							<Flex gap={1} p={2} zIndex={2}>
 								{activeGroup.stories.map((s, i) => (
@@ -430,7 +457,24 @@ const StoriesBar = () => {
 								<Flex align={"center"} gap={1}>
 									{activeStory.userId === authUser?.uid && (
 										<IconButton icon={<BsTrash />} size={"sm"} variant='ghost' color='red.400' aria-label='Delete story' onClick={() => handleDeleteStory(activeStory.id)} />
+									)}									{activeStory.songURL && (
+										<IconButton
+											icon={isMuted ? <BsVolumeMute size={18} /> : <BsVolumeUp size={18} />}
+											size={"sm"}
+											variant='ghost'
+											color={isMuted ? "red.300" : "green.300"}
+											aria-label='Toggle Sound'
+											onClick={() => {
+												const audio = viewerAudioRef.current;
+												if (!audio) return;
+												const nextMute = !isMuted;
+												audio.muted = nextMute;
+												setIsMuted(nextMute);
+												if (!nextMute) audio.play().catch(() => {});
+											}}
+										/>
 									)}
+
 									<ModalCloseButton position={"static"} />
 								</Flex>
 							</Flex>
