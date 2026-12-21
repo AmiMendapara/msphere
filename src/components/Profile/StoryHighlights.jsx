@@ -4,6 +4,7 @@ import {
 	Button,
 	Checkbox,
 	Flex,
+	IconButton,
 	Image,
 	Input,
 	Modal,
@@ -27,7 +28,8 @@ import { BsPlus, BsTrash } from "react-icons/bs";
 const StoryHighlights = ({ userProfile }) => {
 	const authUser = useAuthStore((state) => state.user);
 	const showToast = useShowToast();
-	const isOwnProfile = authUser?.uid === userProfile?.uid;
+	const targetUid = userProfile?.uid || userProfile?.id || authUser?.uid;
+	const isOwnProfile = Boolean(authUser?.uid && (!userProfile?.uid || authUser.uid === userProfile.uid || authUser.username === userProfile.username));
 
 	const [highlights, setHighlights] = useState([]);
 	const [userStories, setUserStories] = useState([]);
@@ -42,8 +44,8 @@ const StoryHighlights = ({ userProfile }) => {
 	const { isOpen, onOpen, onClose } = useDisclosure();
 
 	useEffect(() => {
-		if (!userProfile?.uid) return;
-		const q = query(collection(firestore, "highlights"), where("userId", "==", userProfile.uid));
+		if (!targetUid) return;
+		const q = query(collection(firestore, "highlights"), where("userId", "==", targetUid));
 		const unsub = onSnapshot(q, (snap) => {
 			const list = [];
 			snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
@@ -51,7 +53,7 @@ const StoryHighlights = ({ userProfile }) => {
 			setHighlights(list);
 		});
 		return () => unsub();
-	}, [userProfile?.uid]);
+	}, [targetUid]);
 
 	useEffect(() => {
 		if (!isOpen || !authUser?.uid) return;
@@ -59,6 +61,7 @@ const StoryHighlights = ({ userProfile }) => {
 		const unsub = onSnapshot(q, (snap) => {
 			const list = [];
 			snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+			list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 			setUserStories(list);
 		});
 		return () => unsub();
@@ -111,14 +114,12 @@ const StoryHighlights = ({ userProfile }) => {
 		} catch (e) {}
 	};
 
-	if (!isOwnProfile && highlights.length === 0) return null;
-
 	return (
-		<Flex gap={4} overflowX={"auto"} py={3} px={2} mb={4}>
+		<Flex gap={4} overflowX={"auto"} pt={5} pb={2} px={2} w={"full"}>
 			{isOwnProfile && (
 				<VStack spacing={1} cursor={"pointer"} minW={"68px"} onClick={onOpen}>
-					<Flex w={"62px"} h={"62px"} borderRadius={"full"} border={"1px solid"} borderColor={"whiteAlpha.400"} align={"center"} justify={"center"} bg={"whiteAlpha.100"}>
-						<BsPlus size={26} color='white' />
+					<Flex w={"62px"} h={"62px"} borderRadius={"full"} border={"1.5px solid"} borderColor={"whiteAlpha.500"} align={"center"} justify={"center"} bg={"whiteAlpha.100"} _hover={{ bg: "whiteAlpha.200" }}>
+						<BsPlus size={28} color='white' />
 					</Flex>
 					<Text fontSize={"11px"} color={"gray.300"}>New</Text>
 				</VStack>

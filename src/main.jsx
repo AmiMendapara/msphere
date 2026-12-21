@@ -25,7 +25,8 @@ const theme = extendTheme({ config,styles })
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <BrowserRouter basename="/insta-clone">
+    <BrowserRouter basename="/msphere">
+
       <ChakraProvider theme={theme}>
         <App />
       </ChakraProvider>
@@ -35,6 +36,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/insta-clone/sw.js").catch(() => {});
+    navigator.serviceWorker.register("/msphere/sw.js").catch(() => {});
+
   });
 }

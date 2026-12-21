@@ -17,7 +17,7 @@ import {
 	VStack,
 } from "@chakra-ui/react";
 import { useEffect, useRef, useState } from "react";
-import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc } from "firebase/firestore";
+import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDocs, onSnapshot, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { firestore } from "../../firebase/firebase";
 import useAuthStore from "../../store/authStore";
 import useShowToast from "../../hooks/useShowToast";
@@ -106,6 +106,27 @@ const StoriesBar = () => {
 	const [questionAnswer, setQuestionAnswer] = useState("");
 	const [, setClockTick] = useState(0);
 	const [viewerSongSec, setViewerSongSec] = useState(0);
+		const [viewersList, setViewersList] = useState([]);
+	const [showViewers, setShowViewers] = useState(false);
+
+	const handleOpenViewers = async () => {
+		if (!activeStory?.views?.length) {
+			setViewersList([]);
+			setShowViewers(true);
+			return;
+		}
+		try {
+			const q = query(collection(firestore, "users"), where("uid", "in", activeStory.views.slice(0, 30)));
+			const snap = await getDocs(q);
+			const list = [];
+			snap.forEach((d) => list.push(d.data()));
+			setViewersList(list);
+			setShowViewers(true);
+		} catch (e) {
+			setShowViewers(true);
+		}
+	};
+
 
 	const { isOpen: isAddOpen, onOpen: onAddOpen, onClose: onAddClose } = useDisclosure();
 	const fileInputRef = useRef(null);
@@ -187,7 +208,7 @@ const StoriesBar = () => {
 		const step = activeStory.mediaType === "video" || activeStory.songURL ? 0.67 : 2;
 		const timer = setInterval(() => {
 			setProgress((prev) => {
-				if (prev >= 100) { handleNextStory(); return 0; }
+				if (prev >= 100) { handleNextStory();setShowViewers(false); return 0; }
 				return prev + step;
 			});
 		}, 100);
@@ -209,6 +230,7 @@ const StoriesBar = () => {
 			const prevGroup = groupedStories[activeGroupIdx - 1];
 			setActiveGroupIdx((prev) => prev - 1);
 			setActiveStoryIdx(prevGroup.stories.length - 1);
+			setShowViewers(false);
 		}
 	};
 
@@ -323,6 +345,29 @@ const StoriesBar = () => {
 		try { await deleteDoc(doc(firestore, "stories", storyId)); showToast("Deleted", "Story removed", "info"); setActiveGroupIdx(null); }
 		catch (error) { showToast("Error", error.message, "error"); }
 	};
+		const handleAddToHighlight = async (story) => {
+		if (!story || !authUser) return;
+		const hlTitle = window.prompt("Enter Highlight Name (e.g. Travel ✈️, Me ✨):", "Highlights ✨");
+		if (!hlTitle || !hlTitle.trim()) return;
+		try {
+			await addDoc(collection(firestore, "highlights"), {
+				userId: authUser.uid,
+				title: hlTitle.trim(),
+				coverURL: story.imageURL,
+				items: [{
+					imageURL: story.imageURL,
+					mediaType: story.mediaType || "image",
+					caption: story.caption || "",
+					songURL: story.songURL || "",
+					songName: story.songName || "",
+					songStartSec: story.songStartSec || 0,
+				}],
+				createdAt: Date.now(),
+			});
+			showToast("Added!", `Saved to "${hlTitle.trim()}" highlight!`, "success");
+		} catch (e) { showToast("Error", e.message, "error"); }
+	};
+
 	const isStoryLiked = activeStory && Array.isArray(activeStory.likes) && activeStory.likes.includes(authUser?.uid);
 	const viewerFont = FONT_STYLES[activeStory?.fontIdx || 0] || FONT_STYLES[0];
 	const yesVotes = activeStory?.pollYes?.length || 0;
@@ -522,20 +567,44 @@ const StoriesBar = () => {
 								)}
 
 
+																{showViewers && (activeStory.userId === authUser?.uid || activeStory.username === authUser?.username) && (
+									<Box position={"absolute"} bottom={"52px"} left={3} right={3} bg={"gray.900"} border={"1px solid"} borderColor={"whiteAlpha.300"} borderRadius={"xl"} p={3} maxH={"180px"} overflowY={"auto"} zIndex={10}>
+										<Flex justify={"space-between"} align={"center"} mb={2}>
+											<Text fontSize={"xs"} fontWeight={"bold"} color={"blue.300"}>👁️ Viewed by ({activeStory.views?.length || 0})</Text>
+											<Button size={"xs"} variant='ghost' onClick={() => setShowViewers(false)}>Close</Button>
+										</Flex>
+										{viewersList.length === 0 ? (
+											<Text fontSize={"xs"} color={"gray.400"}>No views yet.</Text>
+										) : (
+											<VStack align={"stretch"} spacing={2}>
+												{viewersList.map((u) => (
+													<Flex key={u.uid} align={"center"} gap={2}>
+														<Avatar src={u.profilePicURL} size={"xs"} />
+														<Text fontSize={"xs"} fontWeight={"bold"}>{u.username}</Text>
+														{Array.isArray(activeStory.likes) && activeStory.likes.includes(u.uid) && (
+															<BsHeartFill color='#F56565' size={12} />
+														)}
+													</Flex>
+												))}
+											</VStack>
+										)}
+									</Box>
+								)}
+
 								<IconButton icon={<BsChevronLeft />} position={"absolute"} left={2} borderRadius={"full"} size={"sm"} bg={"blackAlpha.600"} onClick={handlePrevStory} aria-label='Previous' />
 								<IconButton icon={<BsChevronRight />} position={"absolute"} right={2} borderRadius={"full"} size={"sm"} bg={"blackAlpha.600"} onClick={handleNextStory} aria-label='Next' />
 							</Flex>
 
-														<Box p={3} bg={"blackAlpha.900"}>
+							<Box p={3} bg={"blackAlpha.900"}>
 								{activeStory.mentionUid === authUser?.uid && (
 									<Button size={"xs"} w={"full"} mb={2} colorScheme='pink' leftIcon={<BsRepeat />} onClick={() => handleReshareStory(activeStory)}>
 										Add to Your Story
 									</Button>
 								)}
 
-								{activeStory.userId === authUser?.uid ? (
+								{(activeStory.userId === authUser?.uid || activeStory.username === authUser?.username) ? (
 									<Flex align={"center"} justify={"center"} gap={4} fontSize={"xs"} color={"gray.400"}>
-										<Flex align={"center"} gap={1}>
+										<Flex align={"center"} gap={1} cursor={"pointer"} onClick={handleOpenViewers} textDecoration={"underline"}>
 											<BsEye />
 											<Text>{activeStory.views?.length || 0} views</Text>
 										</Flex>
@@ -543,6 +612,9 @@ const StoriesBar = () => {
 											<BsHeartFill color='#F56565' />
 											<Text>{activeStory.likes?.length || 0} likes</Text>
 										</Flex>
+										<Button size={"xs"} colorScheme='purple' variant='outline' onClick={() => handleAddToHighlight(activeStory)}>
+											⭐ Highlight
+										</Button>
 									</Flex>
 								) : (
 									<Flex as='form' onSubmit={(e) => handleSendStoryReply(e)} gap={2} align={"center"}>
@@ -561,5 +633,3 @@ const StoriesBar = () => {
 };
 
 export default StoriesBar;
-
-

@@ -22,6 +22,10 @@ const AuthForm = () => {
 						<Box flex={2} h={"1px"} bg={"gray.400"} />
 					</Flex>
 					<GoogleAuth prefix={isLogin ? "Log in" : "Sign up"} />
+					<Text fontSize={"11px"} color={"gray.500"} textAlign={"center"} mt={2}>
+	MSphere — Educational React Project (Demo App)
+</Text>
+
 				</VStack>
 			</Box>
 			<Box border={"1px solid gray"} borderRadius={4} padding={5}>
