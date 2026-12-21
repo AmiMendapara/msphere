@@ -214,27 +214,35 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 		const [songClipLen, setSongClipLen] = useState(15);
 	const [musicColorIdx, setMusicColorIdx] = useState(0);
 		const [songLyrics, setSongLyrics] = useState([]);
+			const [selectedLyricIdx, setSelectedLyricIdx] = useState(0);
+
 	const [currentPlaybackSec, setCurrentPlaybackSec] = useState(0);
 
-			const fetchSongLyrics = async (trackName, artistName) => {
+					const fetchSongLyrics = async (trackName, artistName) => {
 		setSongLyrics([]);
 		try {
+			const cleanTitle = trackName.replace(/\(.*?\)|\[.*?\]|-.*$/g, "").trim();
+			const cleanArtist = artistName.split(",")[0].split("&")[0].trim();
 			const host = ["https://lrclib.net", "api", "get"].join("/");
-			const url = `${host}?track_name=${encodeURIComponent(trackName)}&artist_name=${encodeURIComponent(artistName)}`;
+			const url = `${host}?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(cleanArtist)}`;
 			const res = await fetch(url);
+			if (!res.ok) return;
 			const data = await res.json();
 			const raw = data?.plainLyrics || data?.syncedLyrics || "";
 			if (raw) {
-				const lines = raw
+				const allLines = raw
 					.split("\n")
 					.map((l) => l.replace(/\[.*?\]/g, "").trim())
 					.filter((l) => l.length > 2);
-				setSongLyrics(lines);
+				const midStart = allLines.length > 8 ? Math.floor(allLines.length * 0.25) : 0;
+				setSongLyrics(allLines.slice(midStart, midStart + 15));
 			}
 		} catch (e) {
 			setSongLyrics([]);
 		}
 	};
+
+
 
 
 	const MUSIC_COLORS = ["#FFFFFF", "#FDE047", "#F472B6", "#38BDF8", "#4ADE80", "#FB923C"];
@@ -271,17 +279,19 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 	const boxRef = useRef(null);
 	const songInputRef = useRef(null);
 	const previewAudioRef = useRef(null);
-		useEffect(() => {
+			useEffect(() => {
 		const audio = previewAudioRef.current;
 		if (!audio || !selectedSong) return;
-				const onTimeUpdate = () => {
+		const onTimeUpdate = () => {
 			setCurrentPlaybackSec(audio.currentTime);
-			if (audio.currentTime >= songStartSec + songClipLen) audio.currentTime = songStartSec;
+			if (audio.currentTime < songStartSec || audio.currentTime >= songStartSec + songClipLen) {
+				audio.currentTime = songStartSec;
+			}
 		};
-
 		audio.addEventListener("timeupdate", onTimeUpdate);
 		return () => audio.removeEventListener("timeupdate", onTimeUpdate);
-	}, [selectedSong, songStartSec]);
+	}, [selectedSong, songStartSec, songClipLen]);
+
 
 	const [isUploading, setIsUploading] = useState(false);
 
@@ -344,7 +354,8 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 		setIsSearchingSong(true);
 		try {
 			const baseUrl = ["https://itunes", "apple", "com/search"].join(".");
-			const res = await fetch(`${baseUrl}?term=${encodeURIComponent(songQuery)}&media=music&limit=6`);
+			 		const res = await fetch(`${baseUrl}?term=${encodeURIComponent(songQuery)}&country=IN&media=music&entity=song&limit=25`);
+
 			const data = await res.json();
 			setSongResults(data.results || []);
 		} catch (e) { showToast("Error", "Could not search songs", "error"); }
@@ -435,15 +446,16 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 				filterIdx,
 
 				drawingURL: drawingDataUrl,
-				songURL: selectedSong?.url || "",
-				songName: selectedSong?.name || "",
-				songArtist: selectedSong?.artist || "",
-								songArt: selectedSong?.art || "",
-				songStartSec,
-				songClipLen,
-				musicStyle,
-				musicColor: MUSIC_COLORS[musicColorIdx],
-				songLyrics,
+				 			songURL: selectedSong?.remoteUrl || selectedSong?.url || "",
+ 			songName: selectedSong?.name || "",
+ 			songArtist: selectedSong?.artist || "",
+ 			songArt: selectedSong?.art || "",
+ 			songStartSec,
+ 			songClipLen,
+ 			musicStyle,
+ 			musicColor: MUSIC_COLORS[musicColorIdx],
+ 			songLyrics: songLyrics.slice(selectedLyricIdx),
+
 				showMusicBadge: musicStyle !== 0,
 
 				caption: caption.trim(),
@@ -513,7 +525,7 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 	return (
 		<Modal isOpen={isOpen} onClose={onClose} isCentered size={"md"}>
 			<ModalOverlay bg={"blackAlpha.900"} />
-			<ModalContent bg={"#000"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.200"} borderRadius={"2xl"} overflow={"hidden"} maxH={"95vh"}>
+			<ModalContent bg={"#000"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.200"} borderRadius={"2xl"} overflow={"auto"} maxH={"95vh"}>
 				<input type='file' accept='audio/*' hidden ref={songInputRef} onChange={handleSelectSongFile} />
 				<ModalBody p={0} display={"flex"} flexDirection={"column"}>
 					<Box
@@ -525,7 +537,7 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 						onTouchEnd={() => setDragKey(null)}
 						position={"relative"}
 						bg={"#0d0d0d"}
-						h={"470px"}
+						h={{ base: "60vh", md: "430px" }}
 						display={"flex"}
 						alignItems={"center"}
 						justifyContent={"center"}
@@ -561,7 +573,7 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 							</Flex>
 						)}
 
-						<StoryMediaRenderer media={selectedMedia} effectObj={STORY_FILTERS[filterIdx]} maxH={"470px"} />
+						<StoryMediaRenderer media={selectedMedia} effectObj={STORY_FILTERS[filterIdx]} maxH={"430px"} />
 
 
 						<canvas
@@ -577,19 +589,33 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 							style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: mode === "draw" ? "auto" : "none", zIndex: 8 }}
 						/>
 
-																		{selectedSong && musicStyle !== 0 && (
+							{selectedSong && (
+							<audio
+								ref={previewAudioRef}
+								src={selectedSong.url}
+								autoPlay
+								onLoadedMetadata={(e) => {
+									const dur = Math.floor(e.target.duration || 30);
+									setSongDuration(dur > 10 ? dur : 30);
+									e.target.currentTime = songStartSec;
+									e.target.play().catch(() => {});
+								}}
+								
+							/>
+						)}
+{selectedSong && musicStyle !== 0 && (
 							<Box position={"absolute"} left={`${pos.music.x}%`} top={`${pos.music.y}%`} transform={"translate(-50%, -50%)"} cursor={"grab"} zIndex={10} color={MUSIC_COLORS[musicColorIdx]} onMouseDown={() => setDragKey("music")} onTouchStart={() => setDragKey("music")}>
 								{musicStyle === 1 && (
 									<Text fontSize={"lg"} fontWeight={"900"} textAlign={"center"} textShadow={"0 2px 10px rgba(0,0,0,0.9)"} px={4}>
 										{songLyrics.length > 0
-											? songLyrics[Math.floor(currentPlaybackSec / 3) % songLyrics.length]
+											? songLyrics[Math.floor(selectedLyricIdx) % songLyrics.length]
 											: selectedSong.name}
 									</Text>
 								)}
 								{musicStyle === 2 && (
 									<Box bg={"blackAlpha.750"} px={3.5} py={2.5} borderRadius={"lg"} textAlign={"left"} maxW={"240px"}>
 										{songLyrics.length > 0 ? (
-											songLyrics.slice(Math.floor(currentPlaybackSec / 3) % songLyrics.length, (Math.floor(currentPlaybackSec / 3) % songLyrics.length) + 3).map((line, i) => (
+											songLyrics.slice(Math.floor(selectedLyricIdx) % songLyrics.length, (Math.floor(selectedLyricIdx) % songLyrics.length) + 3).map((line, i) => (
 												<Text key={i} fontSize={i === 0 ? "sm" : "xs"} fontWeight={i === 0 ? "900" : "600"} opacity={i === 0 ? 1 : 0.65} lineHeight={"1.3"}>
 													{line}
 												</Text>
@@ -605,10 +631,10 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 								{musicStyle === 3 && (
 									<VStack spacing={0.5} fontFamily={"'Courier New', monospace"} textAlign={"center"} maxW={"240px"}>
 										<Text fontSize={"sm"} fontWeight={"800"} bg={"blackAlpha.800"} px={2.5} py={0.5} borderRadius={"sm"}>
-											{songLyrics.length > 0 ? songLyrics[Math.floor(currentPlaybackSec / 3) % songLyrics.length] : selectedSong.name}
+											{songLyrics.length > 0 ? songLyrics[Math.floor(selectedLyricIdx) % songLyrics.length] : selectedSong.name}
 										</Text>
 										<Text fontSize={"xs"} bg={"blackAlpha.800"} px={2} opacity={0.85}>
-											{songLyrics.length > 1 ? songLyrics[(Math.floor(currentPlaybackSec / 3) + 1) % songLyrics.length] : selectedSong.artist}
+											{songLyrics.length > 1 ? songLyrics[(Math.floor(selectedLyricIdx) + 1) % songLyrics.length] : selectedSong.artist}
 										</Text>
 									</VStack>
 								)}
@@ -797,7 +823,7 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 						</Box>
 					)}
 
-																				{mode === "music" && (
+																									{mode === "music" && (
 						<Box bg={"#121212"} p={3} borderTop={"1px solid"} borderColor={"whiteAlpha.200"}>
 							{!selectedSong ? (
 								<>
@@ -807,9 +833,38 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 										<Button size={"sm"} borderRadius={"full"} variant='outline' colorScheme='blue' onClick={() => songInputRef.current.click()}>Device</Button>
 									</Flex>
 									{songResults.length > 0 && (
-										<VStack align={"stretch"} spacing={1.5} maxH={"130px"} overflowY={"auto"}>
+										<VStack align={"stretch"} spacing={1.5} maxH={"160px"} overflowY={"auto"}>
 											{songResults.map((t) => (
-												<Flex key={t.trackId} p={2} borderRadius={"lg"} bg={"whiteAlpha.100"} _hover={{ bg: "whiteAlpha.200" }} cursor={"pointer"} align={"center"} gap={2.5} onClick={() => { setSelectedSong({ url: t.previewUrl, name: t.trackName, artist: t.artistName, art: t.artworkUrl60 }); setSongStartSec(0); fetchSongLyrics(t.trackName, t.artistName);setSongResults([]); }}>
+												<Flex
+													key={t.trackId}
+													p={2}
+													borderRadius={"lg"}
+													bg={"whiteAlpha.100"}
+													_hover={{ bg: "whiteAlpha.200" }}
+													cursor={"pointer"}
+													align={"center"}
+													gap={2.5}
+													onClick={async () => {
+														setSongStartSec(0);
+														setSelectedLyricIdx(0);
+														fetchSongLyrics(t.trackName, t.artistName);
+														setSongResults([]);
+														try {
+															const audioRes = await fetch(t.previewUrl);
+															const audioBlob = await audioRes.blob();
+															const localBlobUrl = URL.createObjectURL(audioBlob);
+															setSelectedSong({ url: localBlobUrl, remoteUrl: t.previewUrl, name: t.trackName, artist: t.artistName, art: t.artworkUrl60 });
+															setTimeout(() => {
+																if (previewAudioRef.current) {
+																	previewAudioRef.current.currentTime = 0;
+																	previewAudioRef.current.play().catch(() => {});
+																}
+															}, 150);
+														} catch (err) {
+															setSelectedSong({ url: t.previewUrl, remoteUrl: t.previewUrl, name: t.trackName, artist: t.artistName, art: t.artworkUrl60 });
+														}
+													}}
+												>
 													<Image src={t.artworkUrl60} boxSize={"32px"} borderRadius={"md"} />
 													<Box overflow={"hidden"} flex={1}>
 														<Text fontSize={"xs"} fontWeight={"bold"} noOfLines={1}>{t.trackName}</Text>
@@ -821,19 +876,7 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 									)}
 								</>
 							) : (
-																<Box>
-									<audio
-										ref={previewAudioRef}
-										src={selectedSong.url}
-										autoPlay
-										onLoadedMetadata={(e) => {
-											const dur = Math.floor(e.target.duration || 30);
-											setSongDuration(dur > 10 ? dur : 30);
-											e.target.currentTime = songStartSec;
-											e.target.play().catch(() => {});
-										}}
-									/>
-									{/* Top Bar: Song Info + Color Wheel + Change */}
+								<Box>
 									<Flex justify={"space-between"} align={"center"} mb={2}>
 										<Flex align={"center"} gap={2} overflow={"hidden"}>
 											{selectedSong.art && <Image src={selectedSong.art} boxSize={"28px"} borderRadius={"md"} />}
@@ -855,7 +898,6 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 										</Flex>
 									</Flex>
 
-									{/* 6 Real Instagram Styles: 🚫 | AA | AI | Aa | A | Card */}
 									<Flex justify={"center"} gap={2} mb={2.5}>
 										{[
 											{ id: 0, label: "🚫" },
@@ -871,7 +913,6 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 										))}
 									</Flex>
 
-									{/* Real Instagram Duration Circle + Smooth Draggable Lyrics Window */}
 									<Flex align={"center"} gap={2.5} bg={"black"} px={3} py={2.5} borderRadius={"2xl"} border={"1px solid"} borderColor={"whiteAlpha.200"}>
 										<Button
 											size={"xs"}
@@ -889,8 +930,45 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 											{songClipLen}
 										</Button>
 
-										<Box flex={1} position={"relative"} h={"38px"} display={"flex"} alignItems={"center"}>
-											{/* Waveform Bars */}
+										<Box
+											flex={1}
+											position={"relative"}
+											h={"38px"}
+											display={"flex"}
+											alignItems={"center"}
+											cursor={"ew-resize"}
+											onClick={(e) => {
+												const r = e.currentTarget.getBoundingClientRect();
+												const val = Math.min(25, Math.max(0, Math.round(((e.clientX - r.left) / r.width) * 25)));
+												setSongStartSec(val);
+												setSelectedLyricIdx(Math.floor(val / 2));
+												const a = previewAudioRef.current;
+												if (a) { a.currentTime = val; a.play().catch(() => {}); }
+											}}
+											onMouseMove={(e) => {
+												if (e.buttons !== 1) return;
+												const r = e.currentTarget.getBoundingClientRect();
+												const val = Math.min(25, Math.max(0, Math.round(((e.clientX - r.left) / r.width) * 25)));
+												setSongStartSec(val);
+												setSelectedLyricIdx(Math.floor(val / 2));
+												const a = previewAudioRef.current;
+												if (a) { a.currentTime = val; a.play().catch(() => {}); }
+											}}
+											onTouchMove={(e) => {
+												
+												const r = e.currentTarget.getBoundingClientRect();
+												const val = Math.min(25, Math.max(0, Math.round(((e.touches[0].clientX - r.left) / r.width) * 25)));
+												setSongStartSec(val);
+												setSelectedLyricIdx(Math.floor(val / 2));
+												const a = previewAudioRef.current;
+												if (a) { a.currentTime = val; a.play().catch(() => {}); }
+											}}
+																						onMouseUp={() => {
+												const a = previewAudioRef.current;
+												if (a) { a.currentTime = songStartSec; a.play().catch(() => {}); }
+											}}
+
+										>
 											<Flex gap={"3px"} w={"100%"} h={"28px"} align={"center"} justify={"space-between"} pointerEvents={"none"}>
 												{WAVE_BARS.map((h, idx) => {
 													const startIdx = Math.floor((songStartSec / 25) * 18);
@@ -908,7 +986,6 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 												})}
 											</Flex>
 
-											{/* White Bordered Square Window */}
 											<Box
 												position={"absolute"}
 												left={`${(songStartSec / 25) * 74}%`}
@@ -920,33 +997,6 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 												boxShadow={"0 0 12px rgba(255,255,255,0.5)"}
 												pointerEvents={"none"}
 											/>
-
-											{/* Native Smooth Touch/Mouse Range Input */}
-											<input
-												type='range'
-												min={0}
-												max={25}
-												step={1}
-												value={songStartSec}
-												onChange={(e) => {
-													const val = Number(e.target.value);
-													setSongStartSec(val);
-													setCurrentPlaybackSec(val);
-													if (previewAudioRef.current) {
-														previewAudioRef.current.currentTime = val;
-														previewAudioRef.current.play().catch(() => {});
-													}
-												}}
-												style={{
-													position: "absolute",
-													inset: 0,
-													width: "100%",
-													height: "100%",
-													opacity: 0,
-													cursor: "ew-resize",
-													zIndex: 5,
-												}}
-											/>
 										</Box>
 
 										<Text fontSize={"11px"} fontWeight={"bold"} color={"white"} minW={"28px"} textAlign={"right"}>
@@ -954,7 +1004,6 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 										</Text>
 									</Flex>
 								</Box>
-
 							)}
 						</Box>
 					)}
