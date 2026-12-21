@@ -1,0 +1,360 @@
+import { Avatar, AvatarBadge, Box, Button, CloseButton, Flex, IconButton, Image, Input, Spinner, Text, VStack } from "@chakra-ui/react";
+import { useEffect, useRef, useState } from "react";
+import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { firestore } from "../../firebase/firebase";
+import useAuthStore from "../../store/authStore";
+import useShowToast from "../../hooks/useShowToast";
+import { BsCameraVideo, BsImage, BsPaperclip, BsSend, BsTelephone } from "react-icons/bs";
+import { AiOutlineFile } from "react-icons/ai";
+import CallModal from "../../components/Chat/CallModal";
+import { timeAgo } from "../../utils/timeAgo";
+
+const compressImage = (dataUrl, maxWidth = 700) => {
+	return new Promise((resolve) => {
+		const img = new window.Image();
+		img.src = dataUrl;
+		img.onload = () => {
+			const canvas = document.createElement("canvas");
+			const scale = Math.min(1, maxWidth / img.width);
+			canvas.width = img.width * scale;
+			canvas.height = img.height * scale;
+			canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+			resolve(canvas.toDataURL("image/jpeg", 0.7));
+		};
+	});
+};
+
+const isUserOnline = (lastActive) => {
+	if (!lastActive) return false;
+	return Date.now() - lastActive < 60 * 1000;
+};
+
+const ChatPage = () => {
+	const authUser = useAuthStore((state) => state.user);
+	const showToast = useShowToast();
+	const [chatUsers, setChatUsers] = useState([]);
+	const [conversationsMap, setConversationsMap] = useState({});
+	const [selectedUserId, setSelectedUserId] = useState(null);
+	const [messages, setMessages] = useState([]);
+	const [text, setText] = useState("");
+	const [attachment, setAttachment] = useState(null);
+	const [isSending, setIsSending] = useState(false);
+	const [isLoadingUsers, setIsLoadingUsers] = useState(true);
+	const [activeCall, setActiveCall] = useState(null);
+	const [incomingCall, setIncomingCall] = useState(null);
+	const [, setTick] = useState(0);
+
+	const mediaInputRef = useRef(null);
+	const fileInputRef = useRef(null);
+	const messagesEndRef = useRef(null);
+
+	const getConversationId = (uid1, uid2) => (uid1 < uid2 ? `${uid1}_${uid2}` : `${uid2}_${uid1}`);
+	const selectedUser = chatUsers.find((u) => u.uid === selectedUserId) || null;
+
+	useEffect(() => {
+		const timer = setInterval(() => setTick((t) => t + 1), 15000);
+		return () => clearInterval(timer);
+	}, []);
+
+	useEffect(() => {
+		if (!authUser?.uid) return;
+		const q = query(collection(firestore, "calls"), where("receiverId", "==", authUser.uid), where("status", "==", "ringing"));
+		const unsubscribe = onSnapshot(q, (snapshot) => {
+			if (!snapshot.empty) {
+				const d = snapshot.docs[0];
+				setIncomingCall({ id: d.id, ...d.data() });
+			} else {
+				setIncomingCall(null);
+			}
+		});
+		return () => unsubscribe();
+	}, [authUser?.uid]);
+
+	useEffect(() => {
+		if (!authUser?.uid) return;
+		const q = query(collection(firestore, "conversations"), where("participants", "array-contains", authUser.uid));
+		const unsubscribe = onSnapshot(q, (snapshot) => {
+			const map = {};
+			snapshot.forEach((d) => { map[d.id] = d.data(); });
+			setConversationsMap(map);
+		});
+		return () => unsubscribe();
+	}, [authUser?.uid]);
+	useEffect(() => {
+		if (!authUser) return;
+		const following = Array.isArray(authUser.following) ? authUser.following : [];
+		const followers = Array.isArray(authUser.followers) ? authUser.followers : [];
+		const uniqueIds = [...new Set([...following, ...followers])].filter((id) => id !== authUser.uid);
+		if (uniqueIds.length === 0) {
+			setChatUsers([]);
+			setIsLoadingUsers(false);
+			return;
+		}
+		const q = query(collection(firestore, "users"), where("uid", "in", uniqueIds.slice(0, 30)));
+		const unsubscribe = onSnapshot(q, (snap) => {
+			const fetched = [];
+			snap.forEach((d) => fetched.push({ id: d.id, ...d.data() }));
+			setChatUsers(fetched);
+			setIsLoadingUsers(false);
+		});
+		return () => unsubscribe();
+	}, [authUser]);
+
+	useEffect(() => {
+		if (!authUser || !selectedUserId) return;
+		const convId = getConversationId(authUser.uid, selectedUserId);
+		const convRef = doc(firestore, "conversations", convId);
+		getDoc(convRef).then((snap) => {
+			if (snap.exists()) updateDoc(convRef, { unreadBy: arrayRemove(authUser.uid) }).catch(() => {});
+		});
+		const q = query(collection(firestore, "conversations", convId, "messages"), orderBy("createdAt", "asc"));
+		const unsubscribe = onSnapshot(q, (snapshot) => {
+			const loadedMsgs = [];
+			snapshot.forEach((d) => {
+				const data = d.data();
+				loadedMsgs.push({ id: d.id, ...data });
+				if (data.senderId !== authUser.uid && !data.seen) {
+					updateDoc(doc(firestore, "conversations", convId, "messages", d.id), { seen: true }).catch(() => {});
+				}
+			});
+			setMessages(loadedMsgs);
+			updateDoc(convRef, { unreadBy: arrayRemove(authUser.uid) }).catch(() => {});
+			setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+		});
+		return () => unsubscribe();
+	}, [authUser, selectedUserId]);
+
+	const handleFileSelect = (e, category) => {
+		const file = e.target.files?.[0];
+		if (!file) return;
+		if (category !== "image" && file.size > 5 * 1024 * 1024) {
+			showToast("File too large", "Please select a video/file smaller than 5 MB.", "error");
+			e.target.value = "";
+			return;
+		}
+		const reader = new FileReader();
+		reader.onload = async () => {
+			let finalUrl = reader.result;
+			let fileType = file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : "file";
+			if (fileType === "image") finalUrl = await compressImage(reader.result, 700);
+			setAttachment({ type: fileType, url: finalUrl, name: file.name });
+		};
+		reader.readAsDataURL(file);
+		e.target.value = "";
+	};
+
+	const handleSendMessage = async (e) => {
+		e.preventDefault();
+		if ((!text.trim() && !attachment) || !selectedUser || isSending) return;
+		setIsSending(true);
+		const convId = getConversationId(authUser.uid, selectedUser.uid);
+		try {
+			let finalAttachment = attachment || null;
+			if (attachment && attachment.url.length > 650 * 1024) {
+				const CHUNK_SIZE = 650 * 1024;
+				const totalChunks = Math.ceil(attachment.url.length / CHUNK_SIZE);
+				const chunkIds = [];
+				for (let i = 0; i < totalChunks; i++) {
+					const part = attachment.url.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+					const cRef = await addDoc(collection(firestore, "conversations", convId, "chunks"), { part, index: i });
+					chunkIds.push(cRef.id);
+				}
+				finalAttachment = { type: attachment.type, url: "", chunkIds, name: attachment.name };
+			}
+
+			await setDoc(doc(firestore, "conversations", convId), {
+				participants: [authUser.uid, selectedUser.uid],
+				lastMessage: text.trim() || `Sent a ${attachment.type}`,
+				updatedAt: Date.now(),
+				unreadBy: arrayUnion(selectedUser.uid),
+			}, { merge: true });
+			await addDoc(collection(firestore, "conversations", convId, "messages"), {
+				senderId: authUser.uid, text: text.trim(), attachment: finalAttachment, createdAt: Date.now(), seen: false,
+			});
+			setText("");
+			setAttachment(null);
+		} catch (error) { showToast("Error", error.message, "error"); } finally { setIsSending(false); }
+	};
+
+	const handleDownloadChunked = async (att) => {
+		if (att.url) {
+			const a = document.createElement("a");
+			a.href = att.url;
+			a.download = att.name || "file";
+			a.click();
+			return;
+		}
+		if (!att.chunkIds?.length || !selectedUser) return;
+		showToast("Downloading...", "Preparing your file...", "info");
+		const convId = getConversationId(authUser.uid, selectedUser.uid);
+		let fullUrl = "";
+		for (const cid of att.chunkIds) {
+			const snap = await getDoc(doc(firestore, "conversations", convId, "chunks", cid));
+			if (snap.exists()) fullUrl += snap.data().part;
+		}
+		const a = document.createElement("a");
+		a.href = fullUrl;
+		a.download = att.name || "file";
+		a.click();
+	};
+	const startCall = (type) => {
+		if (!selectedUser) return;
+		const newCallId = `${authUser.uid}_${selectedUser.uid}_${Date.now()}`;
+		setActiveCall({ callId: newCallId, callType: type, isCaller: true, otherUser: selectedUser });
+	};
+
+	const acceptIncomingCall = () => {
+		if (!incomingCall) return;
+		setActiveCall({
+			callId: incomingCall.id,
+			callType: incomingCall.callType,
+			isCaller: false,
+			otherUser: { uid: incomingCall.callerId, username: incomingCall.callerName, profilePicURL: incomingCall.callerPic },
+		});
+		setIncomingCall(null);
+	};
+
+	const declineIncomingCall = async () => {
+		if (!incomingCall) return;
+		try {
+			await updateDoc(doc(firestore, "calls", incomingCall.id), { status: "ended" });
+			await deleteDoc(doc(firestore, "calls", incomingCall.id));
+		} catch (e) {}
+		setIncomingCall(null);
+	};
+
+	const selectedOnline = selectedUser ? isUserOnline(selectedUser.lastActive) : false;
+
+	return (
+		<Flex h={"100vh"} w={"full"} maxW={"1000px"} mx={"auto"} borderX={"1px solid"} borderColor={"whiteAlpha.300"} position={"relative"}>
+			{incomingCall && !activeCall && (
+				<Flex position={"fixed"} top={5} right={5} zIndex={9999} bg={"gray.800"} border={"1px solid"} borderColor={"blue.400"} p={4} borderRadius={"xl"} align={"center"} gap={4} boxShadow={"xl"}>
+					<Avatar src={incomingCall.callerPic} size={"md"} />
+					<VStack align={"start"} spacing={0}>
+						<Text fontWeight={"bold"} fontSize={"sm"}>{incomingCall.callerName}</Text>
+						<Text fontSize={"xs"} color={"blue.300"}>Incoming {incomingCall.callType} call...</Text>
+					</VStack>
+					<Button size={"sm"} colorScheme='green' onClick={acceptIncomingCall}>Accept</Button>
+					<Button size={"sm"} colorScheme='red' onClick={declineIncomingCall}>Decline</Button>
+				</Flex>
+			)}
+
+			<Box w={{ base: selectedUser ? "0" : "full", md: "320px" }} display={{ base: selectedUser ? "none" : "block", md: "block" }} borderRight={"1px solid"} borderColor={"whiteAlpha.300"} overflowY={"auto"}>
+				<Box p={5} borderBottom={"1px solid"} borderColor={"whiteAlpha.300"}>
+					<Text fontSize={"lg"} fontWeight={"bold"}>{authUser?.username}</Text>
+					<Text fontSize={"xs"} color={"gray.400"}>Messages</Text>
+				</Box>
+				{isLoadingUsers ? <Flex justify={"center"} py={10}><Spinner /></Flex> : chatUsers.length === 0 ? <Text p={5} fontSize={"sm"} color={"gray.500"}>Follow users to start chatting!</Text> : (
+					<VStack spacing={0} align={"stretch"}>
+						{chatUsers.map((u) => {
+							const conv = conversationsMap[getConversationId(authUser.uid, u.uid)];
+							const isUnread = Array.isArray(conv?.unreadBy) && conv.unreadBy.includes(authUser.uid);
+							const online = isUserOnline(u.lastActive);
+							return (
+								<Flex key={u.uid} p={4} gap={3} align={"center"} cursor={"pointer"} bg={selectedUser?.uid === u.uid ? "whiteAlpha.200" : "transparent"} _hover={{ bg: "whiteAlpha.100" }} onClick={() => setSelectedUserId(u.uid)}>
+									<Avatar src={u.profilePicURL} size={"md"}>
+										{online && <AvatarBadge boxSize='1.1em' bg='green.400' borderColor='black' />}
+									</Avatar>
+									<VStack align={"start"} spacing={0} flex={1} overflow={"hidden"}>
+										<Text fontWeight={"bold"} fontSize={"sm"}>{u.username}</Text>
+										<Text fontSize={"xs"} color={isUnread ? "white" : "gray.400"} fontWeight={isUnread ? "bold" : "normal"} noOfLines={1}>
+											{conv?.lastMessage || (online ? "Active now" : u.fullName)}
+										</Text>
+									</VStack>
+									{isUnread && <Box w={"10px"} h={"10px"} borderRadius={"full"} bg={"blue.400"} />}
+								</Flex>
+							);
+						})}
+					</VStack>
+				)}
+			</Box>
+
+			<Flex flex={1} direction={"column"} display={{ base: selectedUser ? "flex" : "none", md: "flex" }}>
+				{!selectedUser ? (
+					<Flex flex={1} align={"center"} justify={"center"} direction={"column"} gap={2} color={"gray.500"}>
+						<Text fontSize={"lg"} fontWeight={"bold"} color={"white"}>Your Messages</Text>
+						<Text fontSize={"sm"}>Select a friend on the left to chat or call.</Text>
+					</Flex>
+				) : (
+					<>
+						<Flex p={4} borderBottom={"1px solid"} borderColor={"whiteAlpha.300"} align={"center"} justify={"space-between"}>
+							<Flex align={"center"} gap={3}>
+								<Button size={"xs"} display={{ base: "inline-flex", md: "none" }} onClick={() => setSelectedUserId(null)}>Back</Button>
+								<Avatar src={selectedUser.profilePicURL} size={"sm"}>
+									{selectedOnline && <AvatarBadge boxSize='1em' bg='green.400' borderColor='black' />}
+								</Avatar>
+								<VStack align={"start"} spacing={0}>
+									<Text fontWeight={"bold"} fontSize={"md"}>{selectedUser.username}</Text>
+									<Text fontSize={"11px"} color={selectedOnline ? "green.400" : "gray.400"}>
+										{selectedOnline ? "Active now" : selectedUser.lastActive ? `Active ${timeAgo(selectedUser.lastActive)}` : "Offline"}
+									</Text>
+								</VStack>
+							</Flex>
+							<Flex gap={2}>
+								<IconButton icon={<BsTelephone size={18} />} aria-label='Audio Call' variant='ghost' onClick={() => startCall("audio")} />
+								<IconButton icon={<BsCameraVideo size={20} />} aria-label='Video Call' variant='ghost' onClick={() => startCall("video")} />
+							</Flex>
+						</Flex>
+						<VStack flex={1} p={4} spacing={3} overflowY={"auto"} align={"stretch"}>
+							{messages.map((msg, idx) => {
+								const isMe = msg.senderId === authUser.uid;
+								const isLastMsg = idx === messages.length - 1;
+								return (
+									<Flex key={msg.id} direction={"column"} align={isMe ? "flex-end" : "flex-start"}>
+										<Box maxW={"70%"} bg={msg.senderId === authUser.uid ? "blue.500" : "whiteAlpha.200"} color={"white"} px={4} py={2} borderRadius={"18px"}>
+											{msg.attachment?.type === "image" && <Image src={msg.attachment.url} borderRadius={"md"} mb={msg.text ? 2 : 0} maxH={"250px"} />}
+											{msg.attachment?.type === "video" && (
+												msg.attachment.url
+													? <video src={msg.attachment.url} controls style={{ maxHeight: "250px", borderRadius: "8px", marginBottom: msg.text ? "8px" : "0" }} />
+													: <Button size={"xs"} onClick={() => handleDownloadChunked(msg.attachment)}>Download Video ({msg.attachment.name})</Button>
+											)}
+											{msg.attachment?.type === "file" && (
+												<Flex cursor={"pointer"} onClick={() => handleDownloadChunked(msg.attachment)} align={"center"} gap={2} bg={"blackAlpha.400"} p={2} borderRadius={"md"} mb={msg.text ? 2 : 0}>
+													<AiOutlineFile size={20} /><Text fontSize={"xs"} textDecoration={"underline"}>{msg.attachment.name}</Text>
+												</Flex>
+											)}
+											{msg.text && <Text fontSize={"sm"}>{msg.text}</Text>}
+										</Box>
+										{isMe && isLastMsg && <Text fontSize={"10px"} color={"gray.400"} mt={1} mr={1}>{msg.seen ? "Seen" : "Sent"}</Text>}
+									</Flex>
+								);
+							})}
+							<div ref={messagesEndRef} />
+						</VStack>
+						{attachment && (
+							<Flex px={4} py={2} bg={"whiteAlpha.100"} align={"center"} justify={"space-between"}>
+								<Flex align={"center"} gap={2}>
+									{attachment.type === "image" && <Image src={attachment.url} h={"45px"} borderRadius={"md"} />}
+									<Text fontSize={"xs"} color={"gray.300"}>{attachment.name} ({attachment.type})</Text>
+								</Flex>
+								<CloseButton size={"sm"} onClick={() => setAttachment(null)} />
+							</Flex>
+						)}
+						<Flex as='form' onSubmit={handleSendMessage} p={3} borderTop={"1px solid"} borderColor={"whiteAlpha.300"} gap={2} align={"center"}>
+							<input type='file' accept='image/*,video/*' hidden ref={mediaInputRef} onChange={(e) => handleFileSelect(e, "media")} />
+							<input type='file' hidden ref={fileInputRef} onChange={(e) => handleFileSelect(e, "file")} />
+							<IconButton icon={<BsImage />} aria-label='Photo or video' variant='ghost' onClick={() => mediaInputRef.current.click()} />
+							<IconButton icon={<BsPaperclip />} aria-label='Attach file' variant='ghost' onClick={() => fileInputRef.current.click()} />
+							<Input placeholder='Message...' value={text} onChange={(e) => setText(e.target.value)} borderRadius={"full"} bg={"whiteAlpha.100"} border={"none"} />
+							<IconButton type='submit' icon={<BsSend />} aria-label='Send' colorScheme='blue' borderRadius={"full"} isLoading={isSending} />
+						</Flex>
+					</>
+				)}
+			</Flex>
+
+			{activeCall && (
+				<CallModal
+					isOpen={!!activeCall}
+					onClose={() => setActiveCall(null)}
+					callId={activeCall.callId}
+					callType={activeCall.callType}
+					isCaller={activeCall.isCaller}
+					otherUser={activeCall.otherUser}
+					authUser={authUser}
+				/>
+			)}
+		</Flex>
+	);
+};
+
+export default ChatPage;

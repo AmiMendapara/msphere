@@ -6,6 +6,7 @@ import { ChakraProvider } from '@chakra-ui/react'
 import {extendTheme} from '@chakra-ui/react'
 import {mode} from '@chakra-ui/theme-tools'
 import { BrowserRouter } from 'react-router-dom'
+
 const styles={
   global:(props)=>({
     body:{
@@ -14,21 +15,26 @@ const styles={
     },
   }),
 };
+
 const config = {
   initialColorMode: 'dark',
   useSystemColorMode: false,
 };
 
-// 3. extend the theme
 const theme = extendTheme({ config,styles })
-
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-  <BrowserRouter>
-  <ChakraProvider theme={theme}>
-  <App />
-  </ChakraProvider>
-  </BrowserRouter>
+    <BrowserRouter basename="/insta-clone">
+      <ChakraProvider theme={theme}>
+        <App />
+      </ChakraProvider>
+    </BrowserRouter>
   </React.StrictMode>,
 )
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/insta-clone/sw.js").catch(() => {});
+  });
+}

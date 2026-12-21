@@ -1,39 +1,83 @@
 import { Box, Flex, Grid, Skeleton, Text, VStack } from "@chakra-ui/react";
-import ProfilePost from './ProfilePost'
-import useGetUserPosts from '../../hooks/useGetUserPosts'
+import ProfilePost from './ProfilePost';
+import useGetUserPosts from '../../hooks/useGetUserPosts';
+import useUserProfileStore from "../../store/userProfileStore";
+import { useEffect, useState } from "react";
+import { collection, documentId, getDocs, query, where } from "firebase/firestore";
+import { firestore } from "../../firebase/firebase";
 
-const ProfilePosts = () => {
-  const {isLoading,posts}=useGetUserPosts()
-  const noPostsFound = !isLoading && posts.length === 0;
-	if (noPostsFound) return <NoPostsFound />;
+const ProfilePosts = ({ activeTab = "posts" }) => {
+  const { isLoading: isPostsLoading, posts } = useGetUserPosts();
+  const userProfile = useUserProfileStore((state) => state.userProfile);
+
+  const [tabPosts, setTabPosts] = useState([]);
+  const [isTabLoading, setIsTabLoading] = useState(false);
+
+  useEffect(() => {
+    const fetchTabPosts = async () => {
+      if (activeTab === "posts" || !userProfile) return;
+      setIsTabLoading(true);
+      try {
+        if (activeTab === "saved") {
+          const savedIds = Array.isArray(userProfile.savedPosts) ? userProfile.savedPosts : [];
+          if (savedIds.length === 0) {
+            setTabPosts([]);
+            return;
+          }
+          const fetched = [];
+          for (let i = 0; i < savedIds.length; i += 30) {
+            const chunk = savedIds.slice(i, i + 30);
+            const q = query(collection(firestore, "posts"), where(documentId(), "in", chunk));
+            const snap = await getDocs(q);
+            snap.forEach((d) => fetched.push({ id: d.id, ...d.data() }));
+          }
+          fetched.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          setTabPosts(fetched);
+        } else if (activeTab === "likes") {
+          const q = query(collection(firestore, "posts"), where("likes", "array-contains", userProfile.uid));
+          const snap = await getDocs(q);
+          const fetched = [];
+          snap.forEach((d) => fetched.push({ id: d.id, ...d.data() }));
+          fetched.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          setTabPosts(fetched);
+        }
+      } catch (error) {
+        console.error(error);
+      } finally {
+        setIsTabLoading(false);
+      }
+    };
+
+    fetchTabPosts();
+  }, [activeTab, userProfile]);
+
+  const loading = activeTab === "posts" ? isPostsLoading : isTabLoading;
+  const displayedPosts = activeTab === "posts" ? posts : tabPosts;
+
+  if (!loading && displayedPosts.length === 0) {
+    return (
+      <Flex flexDir='column' textAlign={"center"} mx={"auto"} mt={10}>
+        <Text fontSize={"2xl"}>
+          {activeTab === "saved" ? "No Saved Posts Yet 🔖" : activeTab === "likes" ? "No Liked Posts Yet ❤️" : "No Posts Found 🤔"}
+        </Text>
+      </Flex>
+    );
+  }
+
   return (
-    <Grid
-    templateColumns={{sm:"repeat(1,1fr)",md:"repeat(3,1fr)",}}
-    gap={1}
-    columnGap={1}>
-      {isLoading && [0,1,2,].map((_,idx)=>(
+    <Grid templateColumns={{ sm: "repeat(1,1fr)", md: "repeat(3,1fr)" }} gap={1} columnGap={1}>
+      {loading && [0, 1, 2].map((_, idx) => (
         <VStack key={idx} alignItems={"flex-start"} gap={4}>
           <Skeleton w={"full"}>
-            <Box h="300px" >contents wrapped</Box>
+            <Box h="300px">contents wrapped</Box>
           </Skeleton>
         </VStack>
       ))}
-      {!isLoading && 
-        <>
-          {posts.map((post)=>(
-            <ProfilePost post={post} key={post.id}/>
-          ))}
-        </>
-      }
+      {!loading && displayedPosts.map((post) => (
+        <ProfilePost post={post} key={post.id} />
+      ))}
     </Grid>
-  )
-}
+  );
+};
 
 export default ProfilePosts;
-const NoPostsFound = () => {
-	return (
-		<Flex flexDir='column' textAlign={"center"} mx={"auto"} mt={10}>
-			<Text fontSize={"2xl"}>No Posts Found🤔</Text>
-		</Flex>
-	);
-};

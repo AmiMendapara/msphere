@@ -1,22 +1,23 @@
-import React from 'react'
-import Home from './Home'
-import Notifications from './Notifications'
-import CreatePost from './CreatePost'
-import ProfileLink from './ProfileLink'
-import Search from './Search'
-import MessagesLink from './MessagesLink'
+import CreatePost from "./CreatePost";
+import Home from "./Home";
+import MessagesLink from "./MessagesLink";
+import Notifications from "./Notifications";
+import ProfileLink from "./ProfileLink";
+import ReelsLink from "./ReelsLink";
+import Search from "./Search";
 
 const SidebarItems = () => {
-  return (
-    <>
-      <Home/>
-      <Search/>
-      <MessagesLink/>
-      <Notifications/>
-      <CreatePost/>
-      <ProfileLink/>
-    </>
-  )
-}
+	return (
+		<>
+			<Home />
+			<Search />
+			<ReelsLink />
+			<MessagesLink />
+			<Notifications />
+			<CreatePost />
+			<ProfileLink />
+		</>
+	);
+};
 
-export default SidebarItems
+export default SidebarItems;

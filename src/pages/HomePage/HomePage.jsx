@@ -2,6 +2,7 @@ import { Box, Container, Flex } from '@chakra-ui/react';
 import React from 'react';
 import FeedPosts from '../../components/FeedPosts/FeedPosts';
 import SuggestedUsers from '../../components/SuggestedUsers/SuggestedUsers';
+import StoriesBar from '../../components/FeedPosts/StoriesBar';
 
 const HomePage = () => {
   return (
@@ -13,6 +14,7 @@ const HomePage = () => {
         </Box>
 
         <Box flex={2} py={{ base: 4, lg: 10 }}>
+          <StoriesBar />
           <FeedPosts />
         </Box>
 

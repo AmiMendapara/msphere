@@ -1,0 +1,190 @@
+import {
+	Avatar,
+	Box,
+	Button,
+	Checkbox,
+	Flex,
+	Image,
+	Input,
+	Modal,
+	ModalBody,
+	ModalCloseButton,
+	ModalContent,
+	ModalFooter,
+	ModalHeader,
+	ModalOverlay,
+	Text,
+	useDisclosure,
+	VStack,
+} from "@chakra-ui/react";
+import { useEffect, useRef, useState } from "react";
+import { addDoc, collection, deleteDoc, doc, onSnapshot, query, where } from "firebase/firestore";
+import { firestore } from "../../firebase/firebase";
+import useAuthStore from "../../store/authStore";
+import useShowToast from "../../hooks/useShowToast";
+import { BsPlus, BsTrash } from "react-icons/bs";
+
+const StoryHighlights = ({ userProfile }) => {
+	const authUser = useAuthStore((state) => state.user);
+	const showToast = useShowToast();
+	const isOwnProfile = authUser?.uid === userProfile?.uid;
+
+	const [highlights, setHighlights] = useState([]);
+	const [userStories, setUserStories] = useState([]);
+	const [selectedStoryIds, setSelectedStoryIds] = useState([]);
+	const [title, setTitle] = useState("");
+	const [isSaving, setIsSaving] = useState(false);
+
+	const [activeHighlight, setActiveHighlight] = useState(null);
+	const [slideIdx, setSlideIdx] = useState(0);
+	const audioRef = useRef(null);
+
+	const { isOpen, onOpen, onClose } = useDisclosure();
+
+	useEffect(() => {
+		if (!userProfile?.uid) return;
+		const q = query(collection(firestore, "highlights"), where("userId", "==", userProfile.uid));
+		const unsub = onSnapshot(q, (snap) => {
+			const list = [];
+			snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+			list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+			setHighlights(list);
+		});
+		return () => unsub();
+	}, [userProfile?.uid]);
+
+	useEffect(() => {
+		if (!isOpen || !authUser?.uid) return;
+		const q = query(collection(firestore, "stories"), where("userId", "==", authUser.uid));
+		const unsub = onSnapshot(q, (snap) => {
+			const list = [];
+			snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+			setUserStories(list);
+		});
+		return () => unsub();
+	}, [isOpen, authUser?.uid]);
+
+	const currentSlide = activeHighlight?.items?.[slideIdx] || null;
+
+	useEffect(() => {
+		if (currentSlide?.songURL && audioRef.current) {
+			audioRef.current.currentTime = currentSlide.songStartSec || 0;
+			audioRef.current.play().catch(() => {});
+		}
+	}, [activeHighlight?.id, slideIdx]);
+
+	const handleCreateHighlight = async () => {
+		if (!title.trim() || selectedStoryIds.length === 0) {
+			showToast("Required", "Enter a title and select at least 1 story.", "error");
+			return;
+		}
+		setIsSaving(true);
+		try {
+			const chosen = userStories.filter((s) => selectedStoryIds.includes(s.id)).map((s) => ({
+				imageURL: s.imageURL,
+				mediaType: s.mediaType || "image",
+				caption: s.caption || "",
+				songURL: s.songURL || "",
+				songName: s.songName || "",
+				songStartSec: s.songStartSec || 0,
+			}));
+			await addDoc(collection(firestore, "highlights"), {
+				userId: authUser.uid,
+				title: title.trim(),
+				coverURL: chosen[0]?.imageURL || "",
+				items: chosen,
+				createdAt: Date.now(),
+			});
+			showToast("Saved", "Highlight added to profile!", "success");
+			setTitle("");
+			setSelectedStoryIds([]);
+			onClose();
+		} catch (e) { showToast("Error", e.message, "error"); }
+		finally { setIsSaving(false); }
+	};
+
+	const handleDeleteHighlight = async (id) => {
+		try {
+			await deleteDoc(doc(firestore, "highlights", id));
+			setActiveHighlight(null);
+			showToast("Deleted", "Highlight removed", "info");
+		} catch (e) {}
+	};
+
+	if (!isOwnProfile && highlights.length === 0) return null;
+
+	return (
+		<Flex gap={4} overflowX={"auto"} py={3} px={2} mb={4}>
+			{isOwnProfile && (
+				<VStack spacing={1} cursor={"pointer"} minW={"68px"} onClick={onOpen}>
+					<Flex w={"62px"} h={"62px"} borderRadius={"full"} border={"1px solid"} borderColor={"whiteAlpha.400"} align={"center"} justify={"center"} bg={"whiteAlpha.100"}>
+						<BsPlus size={26} color='white' />
+					</Flex>
+					<Text fontSize={"11px"} color={"gray.300"}>New</Text>
+				</VStack>
+			)}
+
+			{highlights.map((hl) => (
+				<VStack key={hl.id} spacing={1} cursor={"pointer"} minW={"68px"} onClick={() => { setActiveHighlight(hl); setSlideIdx(0); }}>
+					<Box p={"2px"} borderRadius={"full"} border={"1.5px solid"} borderColor={"whiteAlpha.500"}>
+						<Avatar src={hl.coverURL} size={"md"} />
+					</Box>
+					<Text fontSize={"11px"} color={"white"} noOfLines={1} maxW={"68px"}>{hl.title}</Text>
+				</VStack>
+			))}
+
+			{/* Create Highlight Modal */}
+			<Modal isOpen={isOpen} onClose={onClose} isCentered size={"md"}>
+				<ModalOverlay />
+				<ModalContent bg={"gray.900"} color={"white"}>
+					<ModalHeader fontSize={"md"}>New Story Highlight</ModalHeader>
+					<ModalCloseButton />
+					<ModalBody>
+						<Input size={"sm"} placeholder='Highlight Name (e.g. Travel ✈️, Memories)' value={title} onChange={(e) => setTitle(e.target.value)} mb={3} bg={"whiteAlpha.100"} border={"none"} />
+						<Text fontSize={"xs"} color={"gray.400"} mb={2}>Select from your stories:</Text>
+						<Flex gap={2} flexWrap={"wrap"} maxH={"240px"} overflowY={"auto"}>
+							{userStories.length === 0 ? <Text fontSize={"xs"} color={"gray.500"}>Post a story first to add it to Highlights!</Text> : userStories.map((st) => {
+								const checked = selectedStoryIds.includes(st.id);
+								return (
+									<Box key={st.id} position={"relative"} w={"80px"} h={"110px"} borderRadius={"md"} overflow={"hidden"} border={checked ? "2px solid #38BDF8" : "1px solid gray"} cursor={"pointer"} onClick={() => setSelectedStoryIds((prev) => checked ? prev.filter((i) => i !== st.id) : [...prev, st.id])}>
+										<Image src={st.imageURL} w={"full"} h={"full"} objectFit={"cover"} />
+										<Checkbox isChecked={checked} position={"absolute"} top={1} right={1} pointerEvents={"none"} />
+									</Box>
+								);
+							})}
+						</Flex>
+					</ModalBody>
+					<ModalFooter gap={2}>
+						<Button size={"sm"} variant='ghost' onClick={onClose}>Cancel</Button>
+						<Button size={"sm"} colorScheme='blue' isLoading={isSaving} onClick={handleCreateHighlight}>Add Highlight</Button>
+					</ModalFooter>
+				</ModalContent>
+			</Modal>
+
+			{/* View Highlight Modal */}
+			<Modal isOpen={!!activeHighlight} onClose={() => setActiveHighlight(null)} isCentered size={"md"}>
+				<ModalOverlay bg={"blackAlpha.900"} />
+				<ModalContent bg={"black"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.300"}>
+					{currentSlide && (
+						<Box position={"relative"} h={"540px"} display={"flex"} flexDirection={"column"} justifyContent={"space-between"}>
+							{currentSlide.songURL && <audio ref={audioRef} src={currentSlide.songURL} loop />}
+							<Flex p={3} justify={"space-between"} align={"center"}>
+								<Text fontWeight={"bold"} fontSize={"sm"}>{activeHighlight.title} ({slideIdx + 1}/{activeHighlight.items.length})</Text>
+								<Flex gap={1}>
+									{isOwnProfile && <IconButton icon={<BsTrash />} size={"xs"} colorScheme='red' variant='ghost' onClick={() => handleDeleteHighlight(activeHighlight.id)} aria-label='Delete' />}
+									<ModalCloseButton position={"static"} />
+								</Flex>
+							</Flex>
+							<Flex flex={1} align={"center"} justify={"center"} position={"relative"} onClick={() => setSlideIdx((prev) => (prev + 1 < activeHighlight.items.length ? prev + 1 : 0))} cursor={"pointer"}>
+								{currentSlide.mediaType === "video" ? <video src={currentSlide.imageURL} autoPlay loop playsInline style={{ maxHeight: "420px" }} /> : <Image src={currentSlide.imageURL} maxH={"420px"} objectFit={"contain"} />}
+								{currentSlide.caption && <Text position={"absolute"} bottom={4} bg={"blackAlpha.700"} px={3} py={1} borderRadius={"md"} fontSize={"sm"}>{currentSlide.caption}</Text>}
+							</Flex>
+						</Box>
+					)}
+				</ModalContent>
+			</Modal>
+		</Flex>
+	);
+};
+
+export default StoryHighlights;

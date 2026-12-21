@@ -15,6 +15,8 @@ import {
 	Textarea,
 	Tooltip,
 	useDisclosure,
+	Text,
+	VStack
 } from "@chakra-ui/react";
 import { CreatePostLogo } from "../../assets/constants";
 import { BsFillImageFill } from "react-icons/bs";
@@ -27,6 +29,8 @@ import useUserProfileStore from "../../store/userProfileStore";
 import { useLocation } from "react-router-dom";
 import { addDoc, arrayUnion, collection, doc, updateDoc } from "firebase/firestore";
 import { firestore } from "../../firebase/firebase";
+import { BsMusicNoteBeamed } from "react-icons/bs";
+
 
 const compressImage = (dataUrl, maxWidth = 800) => {
   return new Promise((resolve) => {
@@ -47,6 +51,23 @@ const compressImage = (dataUrl, maxWidth = 800) => {
 const CreatePost = () => {
 	const { isOpen, onOpen, onClose } = useDisclosure();
 	const [caption, setCaption] = useState("");
+		const [songQuery, setSongQuery] = useState("");
+	const [songResults, setSongResults] = useState([]);
+	const [selectedSong, setSelectedSong] = useState(null);
+	const [songStartSec, setSongStartSec] = useState(0);
+	const [isSearchingSong, setIsSearchingSong] = useState(false);
+
+	const handleSearchPostSongs = async () => {
+		if (!songQuery.trim()) return;
+		setIsSearchingSong(true);
+		try {
+			const baseUrl = ["https://itunes", "apple", "com/search"].join(".");
+			const res = await fetch(`${baseUrl}?term=${encodeURIComponent(songQuery)}&media=music&limit=5`);
+			const data = await res.json();
+			setSongResults(data.results || []);
+		} catch (e) {} finally { setIsSearchingSong(false); }
+	};
+
 	const imageRef = useRef(null);
 	const { handleImageChange, selectedFile, setSelectedFile } = usePreviewImg();
 	const showToast = useShowToast();
@@ -58,6 +79,9 @@ const CreatePost = () => {
 			onClose();
 			setCaption("");
 			setSelectedFile(null);
+			setSelectedSong(null);
+setSongQuery("");
+
 		} catch (error) {
 			showToast("Error", error.message, "error");
 		}
@@ -96,10 +120,44 @@ const CreatePost = () => {
 					<ModalCloseButton />
 					<ModalBody pb={6}>
 						<Textarea
+						
 							placeholder='Post caption...'
 							value={caption}
 							onChange={(e) => setCaption(e.target.value)}
 						/>
+						<Box mt={3} p={2.5} bg={"whiteAlpha.100"} borderRadius={"md"}>
+    <Flex align={"center"} justify={"space-between"} mb={2}>
+        <Flex align={"center"} gap={1.5} color={"blue.300"} fontSize={"xs"} fontWeight={"bold"}>
+            <BsMusicNoteBeamed />
+            <Text noOfLines={1}>{selectedSong ? selectedSong.name : "Add Music to Post"}</Text>
+        </Flex>
+        {selectedSong && <Button size={"xs"} colorScheme='red' variant='ghost' onClick={() => setSelectedSong(null)}>Remove</Button>}
+    </Flex>
+    {!selectedSong ? (
+        <>
+            <Flex gap={2}>
+                <Input size={"xs"} placeholder='Search song for post...' value={songQuery} onChange={(e) => setSongQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleSearchPostSongs()} bg={"blackAlpha.500"} border={"none"} />
+                <Button size={"xs"} colorScheme='blue' onClick={handleSearchPostSongs} isLoading={isSearchingSong}>Search</Button>
+            </Flex>
+            {songResults.length > 0 && (
+                <VStack align={"stretch"} spacing={1} mt={2} maxH={"90px"} overflowY={"auto"}>
+                    {songResults.map((t) => (
+                        <Flex key={t.trackId} p={1.5} bg={"blackAlpha.600"} borderRadius={"md"} cursor={"pointer"} align={"center"} gap={2} onClick={() => { setSelectedSong({ url: t.previewUrl, name: `${t.trackName} - ${t.artistName}` }); setSongStartSec(0); setSongResults([]); }}>
+                            <Image src={t.artworkUrl60} boxSize={"24px"} borderRadius={"sm"} />
+                            <Text fontSize={"xs"} noOfLines={1}>{t.trackName} - {t.artistName}</Text>
+                        </Flex>
+                    ))}
+                </VStack>
+            )}
+        </>
+    ) : (
+        <Flex align={"center"} gap={2}>
+            <Text fontSize={"11px"} color={"gray.300"}>Start: {songStartSec}s</Text>
+            <Input type='range' min={0} max={25} value={songStartSec} onChange={(e) => setSongStartSec(Number(e.target.value))} size='xs' />
+        </Flex>
+    )}
+</Box>
+
 
 						<Input type='file' hidden ref={imageRef} onChange={handleImageChange} />
 
@@ -163,6 +221,10 @@ function useCreatePost() {
 
       const newPost = {
         caption: caption,
+					songURL: selectedSong?.url || "",
+			songName: selectedSong?.name || "",
+			songStartSec,
+
         likes: [],
         comments: [],
         createdAt: Date.now(),
