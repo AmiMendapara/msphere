@@ -25,7 +25,7 @@ const theme = extendTheme({ config,styles })
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <BrowserRouter basename="/msphere">
+    <BrowserRouter >
 
       <ChakraProvider theme={theme}>
         <App />
@@ -36,7 +36,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/msphere/sw.js").catch(() => {});
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
 
   });
 }
