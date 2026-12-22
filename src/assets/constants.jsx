@@ -1,37 +1,33 @@
 export const InstagramLogo = () => (
-	<svg aria-label='MSphere' height='36' role='img' viewBox='0 0 180 40' width='162'>
+	<svg aria-label='MSphere' height='36' role='img' viewBox='0 0 185 40' width='168'>
 		<defs>
-			<linearGradient id='msGrad' x1='0%' y1='0%' x2='100%' y2='100%'>
+			<linearGradient id='amGrad' x1='0%' y1='0%' x2='100%' y2='100%'>
 				<stop offset='0%' stopColor='#06B6D4' />
 				<stop offset='50%' stopColor='#6366F1' />
 				<stop offset='100%' stopColor='#EC4899' />
 			</linearGradient>
 		</defs>
-		<circle cx='20' cy='20' r='16' fill='url(#msGrad)' />
-		<circle cx='20' cy='20' r='11.5' fill='none' stroke='white' strokeWidth='1.8' strokeDasharray='50 12' />
-		<text x='20' y='25' textAnchor='middle' fill='white' fontSize='15' fontWeight='900' fontFamily='system-ui, sans-serif'>
-			M
-		</text>
-		<text x='44' y='27' fill='white' fontSize='22' fontWeight='800' fontFamily='system-ui, sans-serif' letterSpacing='-0.5'>
+		<rect x='2' y='2' width='36' height='36' rx='9' fill='url(#amGrad)' />
+		<path d='M20 7 L14.5 18.5 L17.8 18.5 L20 13.5 L22.2 18.5 L25.5 18.5 Z' fill='white' />
+		<path d='M10 33 L14.2 20.5 L17.3 20.5 L20 27.5 L22.7 20.5 L25.8 20.5 L30 33 L26.7 33 L24 24.5 L20 33.5 L16 24.5 L13.3 33 Z' fill='white' />
+		<text x='46' y='27' fill='white' fontSize='22' fontWeight='800' fontFamily='system-ui, sans-serif' letterSpacing='-0.5'>
 			MSphere
 		</text>
 	</svg>
 );
 
 export const InstagramMobileLogo = () => (
-	<svg aria-label='MSphere' height='30' role='img' viewBox='0 0 40 40' width='30'>
+	<svg aria-label='MSphere' height='32' role='img' viewBox='0 0 40 40' width='32'>
 		<defs>
-			<linearGradient id='msMobGrad' x1='0%' y1='0%' x2='100%' y2='100%'>
+			<linearGradient id='amMobGrad' x1='0%' y1='0%' x2='100%' y2='100%'>
 				<stop offset='0%' stopColor='#06B6D4' />
 				<stop offset='50%' stopColor='#6366F1' />
 				<stop offset='100%' stopColor='#EC4899' />
 			</linearGradient>
 		</defs>
-		<circle cx='20' cy='20' r='17' fill='url(#msMobGrad)' />
-		<circle cx='20' cy='20' r='12' fill='none' stroke='white' strokeWidth='2' strokeDasharray='52 12' />
-		<text x='20' y='26' textAnchor='middle' fill='white' fontSize='16' fontWeight='900' fontFamily='system-ui, sans-serif'>
-			M
-		</text>
+		<rect x='2' y='2' width='36' height='36' rx='9' fill='url(#amMobGrad)' />
+		<path d='M20 7 L14.5 18.5 L17.8 18.5 L20 13.5 L22.2 18.5 L25.5 18.5 Z' fill='white' />
+		<path d='M10 33 L14.2 20.5 L17.3 20.5 L20 27.5 L22.7 20.5 L25.8 20.5 L30 33 L26.7 33 L24 24.5 L20 33.5 L16 24.5 L13.3 33 Z' fill='white' />
 	</svg>
 );
 
