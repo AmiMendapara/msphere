@@ -4,11 +4,34 @@ import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, ge
 import { firestore } from "../../firebase/firebase";
 import useAuthStore from "../../store/authStore";
 import useShowToast from "../../hooks/useShowToast";
-import { BsCameraVideo, BsChevronLeft, BsChevronRight, BsHeart, BsHeartFill, BsImage, BsPaperclip, BsPlayFill, BsPlusLg, BsSend, BsTelephone, BsTv } from "react-icons/bs";
+import { BsCameraVideo, BsChevronLeft, BsChevronRight, BsHeart, BsHeartFill, BsImage, BsPaperclip, BsPlayFill, BsPlusLg, BsSearch, BsSend, BsTelephone, BsTv } from "react-icons/bs";
 import { AiOutlineFile } from "react-icons/ai";
 import { useNavigate } from "react-router-dom";
 import CallModal from "../../components/Chat/CallModal";
 import { timeAgo } from "../../utils/timeAgo";
+
+const YT_API_KEY = "AIzaSyA7Wnim5W1SK7D6lnrrcLsohHxsYPT9IhA";
+const YT_API_BASE = "https://" + ["www", "googleapis", "com"].join(".") + "/youtube/v3/search";
+const YT_EMBED_BASE = "https://" + ["www", "youtube", "com"].join(".") + "/embed";
+
+const fetchWatchPartyReels = async (keyword = "viral shorts india") => {
+	if (!YT_API_KEY) return [];
+	try {
+		const url = `${YT_API_BASE}?part=snippet&type=video&videoDuration=short&videoEmbeddable=true&maxResults=12&q=${encodeURIComponent(keyword)}&key=${YT_API_KEY}`;
+		const res = await fetch(url);
+		const data = await res.json();
+		if (!data.items) return [];
+		return data.items.map((item) => ({
+			id: `yt_${item.id.videoId}`,
+			isYouTube: true,
+			videoId: item.id.videoId,
+			username: item.snippet.channelTitle.toLowerCase().replace(/\s+/g, "_").slice(0, 20),
+			caption: item.snippet.title,
+		}));
+	} catch (e) {
+		return [];
+	}
+};
 
 const compressImage = (dataUrl, maxWidth = 700) => {
 	return new Promise((resolve) => {
@@ -37,12 +60,6 @@ const ALL_REACTIONS = [
 	"🤩", "🥳", "😭", "😡", "🤯", "🥺", "🙏", "💯", "👍", "👎",
 	"🙌", "🤝", "💪", "🎉", "✨", "💖", "💔", "💀", "🤡", "👀",
 	"🙈", "🙉", "🙊", "💐", "🌹", "🎶", "💃", "🕺", "⚡", "👑"
-];
-
-const PARTY_YT_REELS = [
-	{ id: "party_yt_1", isYouTube: true, videoId: "ysz5S6PUM-U", username: "trending_vibes", caption: "Co-Watch Party Starter Reel 🎬" },
-	{ id: "party_yt_2", isYouTube: true, videoId: "jNQXAC9IVRw", username: "classic_shorts", caption: "Retro Throwback Short ✨" },
-	{ id: "party_yt_3", isYouTube: true, videoId: "aqz-KE-bpKQ", username: "animation_hub", caption: "Big Buck Bunny Short Clip 🐰" },
 ];
 
 const ChatPage = () => {
@@ -76,7 +93,8 @@ const ChatPage = () => {
 
 	// Watch Party (Co-Watch Reels Together) State
 	const [isWatchPartyOpen, setIsWatchPartyOpen] = useState(false);
-	const [partyReelsList, setPartyReelsList] = useState(PARTY_YT_REELS);
+	const [isLoadingParty, setIsLoadingParty] = useState(false);
+	const [partyTopicQuery, setPartyTopicQuery] = useState("");
 	const [partyChatText, setPartyChatText] = useState("");
 	const [floatingReaction, setFloatingReaction] = useState(null);
 
@@ -177,27 +195,10 @@ const ChatPage = () => {
 		};
 	}, [authUser, selectedUserId]);
 
-	// Load User Reels for Watch Party
-	useEffect(() => {
-		if (!isWatchPartyOpen) return;
-		const loadPartyReels = async () => {
-			try {
-				const q = query(collection(firestore, "reels"), orderBy("createdAt", "desc"));
-				const snap = await getDocs(q);
-				const fetched = [];
-				snap.forEach((d) => fetched.push({ id: d.id, isUserReel: true, ...d.data() }));
-				setPartyReelsList(fetched.length > 0 ? [...fetched, ...PARTY_YT_REELS] : PARTY_YT_REELS);
-			} catch (e) {
-				setPartyReelsList(PARTY_YT_REELS);
-			}
-		};
-		loadPartyReels();
-	}, [isWatchPartyOpen]);
-
-	// Watch Party Live Floating Emoji Sync
 	const activeConv = selectedUser && authUser ? conversationsMap[getConversationId(authUser.uid, selectedUser.uid)] : null;
 	const watchPartyState = activeConv?.watchParty || null;
 
+	// Sync Floating Emoji Reaction in Watch Party
 	useEffect(() => {
 		const latestReact = watchPartyState?.lastReaction;
 		if (latestReact?.id && latestReact.id !== lastReactionIdRef.current) {
@@ -208,13 +209,38 @@ const ChatPage = () => {
 		}
 	}, [watchPartyState?.lastReaction?.id]);
 
+	const buildSyncedPartyList = async (searchTopic = "viral shorts india") => {
+		const items = [];
+		try {
+			const q = query(collection(firestore, "reels"), orderBy("createdAt", "desc"));
+			const snap = await getDocs(q);
+			snap.forEach((d) => {
+				const r = d.data();
+				items.push({
+					id: d.id,
+					isUserReel: true,
+					videoURL: r.videoURL,
+					username: r.username,
+					caption: r.caption || "",
+				});
+			});
+		} catch (e) {}
+
+		const ytItems = await fetchWatchPartyReels(searchTopic);
+		return [...items, ...ytItems];
+	};
+
 	const handleStartOrJoinWatchParty = async () => {
 		if (!authUser || !selectedUser) return;
 		const convId = getConversationId(authUser.uid, selectedUser.uid);
 		const convRef = doc(firestore, "conversations", convId);
 		setIsWatchPartyOpen(true);
 
-		if (!watchPartyState?.active) {
+		if (!watchPartyState?.active || !Array.isArray(watchPartyState?.reels) || watchPartyState.reels.length === 0) {
+			setIsLoadingParty(true);
+			const syncedReels = await buildSyncedPartyList("viral shorts india");
+			setIsLoadingParty(false);
+
 			await setDoc(convRef, {
 				participants: [authUser.uid, selectedUser.uid],
 				lastMessage: "🍿 Started a Watch Party!",
@@ -225,6 +251,7 @@ const ChatPage = () => {
 					hostUid: authUser.uid,
 					hostName: authUser.username,
 					reelIndex: 0,
+					reels: syncedReels,
 					chatMessages: [],
 					lastReaction: null,
 				},
@@ -232,9 +259,28 @@ const ChatPage = () => {
 		}
 	};
 
+	const handleSearchPartyTopic = async (e) => {
+		e.preventDefault();
+		if (!partyTopicQuery.trim() || !authUser || !selectedUser) return;
+		setIsLoadingParty(true);
+		const ytItems = await fetchWatchPartyReels(`${partyTopicQuery.trim()} shorts`);
+		setIsLoadingParty(false);
+		if (ytItems.length === 0) {
+			showToast("No reels found", "Try another keyword", "info");
+			return;
+		}
+		const convId = getConversationId(authUser.uid, selectedUser.uid);
+		await updateDoc(doc(firestore, "conversations", convId), {
+			"watchParty.reels": ytItems,
+			"watchParty.reelIndex": 0,
+		}).catch(() => {});
+		setPartyTopicQuery("");
+	};
+
 	const handleChangePartyReel = async (newIdx) => {
-		if (!authUser || !selectedUser || partyReelsList.length === 0) return;
-		const wrappedIdx = ((newIdx % partyReelsList.length) + partyReelsList.length) % partyReelsList.length;
+		const list = watchPartyState?.reels || [];
+		if (!authUser || !selectedUser || list.length === 0) return;
+		const wrappedIdx = ((newIdx % list.length) + list.length) % list.length;
 		const convId = getConversationId(authUser.uid, selectedUser.uid);
 		await updateDoc(doc(firestore, "conversations", convId), {
 			"watchParty.reelIndex": wrappedIdx,
@@ -503,8 +549,9 @@ const ChatPage = () => {
 		? ytComments
 		: (openedReelData?.comments || []);
 
-	const syncedPartyIdx = (watchPartyState?.reelIndex || 0) % partyReelsList.length;
-	const currentPartyReel = partyReelsList[syncedPartyIdx] || PARTY_YT_REELS[0];
+	const partyReelsList = Array.isArray(watchPartyState?.reels) ? watchPartyState.reels : [];
+	const syncedPartyIdx = partyReelsList.length > 0 ? (watchPartyState?.reelIndex || 0) % partyReelsList.length : 0;
+	const currentPartyReel = partyReelsList[syncedPartyIdx] || null;
 	const partyChatMessages = Array.isArray(watchPartyState?.chatMessages) ? watchPartyState.chatMessages.slice(-6) : [];
 
 	return (
@@ -868,12 +915,28 @@ const ChatPage = () => {
 					</ModalHeader>
 					<ModalCloseButton />
 					<ModalBody p={0}>
-						<Box h={"390px"} bg={"black"} position={"relative"}>
-							{currentPartyReel?.isYouTube ? (
+						<Flex as='form' onSubmit={handleSearchPartyTopic} p={2} bg={"blackAlpha.700"} gap={1.5}>
+							<Input
+								size={"xs"}
+								placeholder='Search topic for party (dance, comedy, songs...)'
+								value={partyTopicQuery}
+								onChange={(e) => setPartyTopicQuery(e.target.value)}
+								bg={"whiteAlpha.100"}
+								border={"none"}
+								borderRadius={"full"}
+							/>
+							<IconButton type='submit' icon={<BsSearch />} size={"xs"} colorScheme='purple' borderRadius={"full"} isLoading={isLoadingParty} aria-label='Search party reels' />
+						</Flex>
+
+						<Box h={"370px"} bg={"black"} position={"relative"}>
+							{isLoadingParty ? (
+								<Flex h={"100%"} align={"center"} justify={"center"}><Spinner size={"lg"} color='purple.400' /></Flex>
+							) : currentPartyReel?.isYouTube ? (
 								<iframe
 									key={currentPartyReel.videoId}
-									src={`https://www.youtube.com/embed/${currentPartyReel.videoId}?autoplay=1&rel=0`}
+									src={`${YT_EMBED_BASE}/${currentPartyReel.videoId}?autoplay=1&rel=0&origin=${encodeURIComponent(window.location.origin)}`}
 									title='Watch Party Reel'
+									referrerPolicy='strict-origin-when-cross-origin'
 									allow='autoplay; encrypted-media; fullscreen'
 									style={{ width: "100%", height: "100%", border: "none" }}
 								/>
@@ -887,39 +950,45 @@ const ChatPage = () => {
 									playsInline
 									style={{ width: "100%", height: "100%", objectFit: "contain" }}
 								/>
-							) : null}
+							) : (
+								<Flex h={"100%"} align={"center"} justify={"center"} color={"gray.400"}>
+									<Text fontSize={"xs"}>Search any topic above to load Reels!</Text>
+								</Flex>
+							)}
 
-							{/* Synced Previous / Next Reel Controls */}
-							<IconButton
-								icon={<BsChevronLeft />}
-								size={"sm"}
-								borderRadius={"full"}
-								position={"absolute"}
-								left={2}
-								top={"50%"}
-								transform={"translateY(-50%)"}
-								bg={"blackAlpha.800"}
-								color={"white"}
-								onClick={() => handleChangePartyReel(syncedPartyIdx - 1)}
-								aria-label='Previous Party Reel'
-								zIndex={5}
-							/>
-							<IconButton
-								icon={<BsChevronRight />}
-								size={"sm"}
-								borderRadius={"full"}
-								position={"absolute"}
-								right={2}
-								top={"50%"}
-								transform={"translateY(-50%)"}
-								bg={"blackAlpha.800"}
-								color={"white"}
-								onClick={() => handleChangePartyReel(syncedPartyIdx + 1)}
-								aria-label='Next Party Reel'
-								zIndex={5}
-							/>
+							{partyReelsList.length > 1 && (
+								<>
+									<IconButton
+										icon={<BsChevronLeft />}
+										size={"sm"}
+										borderRadius={"full"}
+										position={"absolute"}
+										left={2}
+										top={"50%"}
+										transform={"translateY(-50%)"}
+										bg={"blackAlpha.800"}
+										color={"white"}
+										onClick={() => handleChangePartyReel(syncedPartyIdx - 1)}
+										aria-label='Previous Party Reel'
+										zIndex={5}
+									/>
+									<IconButton
+										icon={<BsChevronRight />}
+										size={"sm"}
+										borderRadius={"full"}
+										position={"absolute"}
+										right={2}
+										top={"50%"}
+										transform={"translateY(-50%)"}
+										bg={"blackAlpha.800"}
+										color={"white"}
+										onClick={() => handleChangePartyReel(syncedPartyIdx + 1)}
+										aria-label='Next Party Reel'
+										zIndex={5}
+									/>
+								</>
+							)}
 
-							{/* Floating Live Reaction Overlay */}
 							{floatingReaction && (
 								<VStack
 									position={"absolute"}
@@ -940,8 +1009,8 @@ const ChatPage = () => {
 
 						<Box p={3}>
 							<Flex justify={"space-between"} align={"center"} mb={2}>
-								<Text fontSize={"xs"} fontWeight={"bold"} color={"purple.300"} noOfLines={1}>
-									@{currentPartyReel?.username} • Reel {syncedPartyIdx + 1}/{partyReelsList.length}
+								<Text fontSize={"xs"} fontWeight={"bold"} color={"purple.300"} noOfLines={1} maxW={"60%"}>
+									@{currentPartyReel?.username || "reels"} • {partyReelsList.length > 0 ? `${syncedPartyIdx + 1}/${partyReelsList.length}` : "0/0"}
 								</Text>
 								<Flex gap={1.5}>
 									{["❤️", "😂", "🔥", "😮", "👏"].map((em) => (
@@ -1000,8 +1069,9 @@ const ChatPage = () => {
 						<Box h={"420px"} bg={"black"} position={"relative"}>
 							{openedSharedReel?.isYouTube ? (
 								<iframe
-									src={`https://www.youtube.com/embed/${openedSharedReel.videoId}?autoplay=1&rel=0`}
+									src={`${YT_EMBED_BASE}/${openedSharedReel.videoId}?autoplay=1&rel=0&origin=${encodeURIComponent(window.location.origin)}`}
 									title='Shared Reel'
+									referrerPolicy='strict-origin-when-cross-origin'
 									allow='autoplay; encrypted-media; fullscreen'
 									style={{ width: "100%", height: "100%", border: "none" }}
 								/>
