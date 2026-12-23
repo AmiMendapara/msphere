@@ -1,11 +1,12 @@
-import { Avatar, AvatarBadge, Box, Button, CloseButton, Flex, IconButton, Image, Input, Spinner, Text, VStack } from "@chakra-ui/react";
+import { Avatar, AvatarBadge, Box, Button, CloseButton, Flex, IconButton, Image, Input, Modal, ModalBody, ModalCloseButton, ModalContent, ModalHeader, ModalOverlay, Spinner, Text, VStack } from "@chakra-ui/react";
 import { useEffect, useRef, useState } from "react";
-import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { firestore } from "../../firebase/firebase";
 import useAuthStore from "../../store/authStore";
 import useShowToast from "../../hooks/useShowToast";
-import { BsCameraVideo, BsImage, BsPaperclip, BsSend, BsTelephone } from "react-icons/bs";
+import { BsCameraVideo, BsChevronLeft, BsChevronRight, BsHeart, BsHeartFill, BsImage, BsPaperclip, BsPlayFill, BsPlusLg, BsSend, BsTelephone, BsTv } from "react-icons/bs";
 import { AiOutlineFile } from "react-icons/ai";
+import { useNavigate } from "react-router-dom";
 import CallModal from "../../components/Chat/CallModal";
 import { timeAgo } from "../../utils/timeAgo";
 
@@ -29,9 +30,25 @@ const isUserOnline = (lastActive) => {
 	return Date.now() - lastActive < 60 * 1000;
 };
 
+const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "🔥", "👏"];
+
+const ALL_REACTIONS = [
+	"❤️", "😂", "😮", "😢", "🔥", "👏", "😍", "🥰", "😘", "😎",
+	"🤩", "🥳", "😭", "😡", "🤯", "🥺", "🙏", "💯", "👍", "👎",
+	"🙌", "🤝", "💪", "🎉", "✨", "💖", "💔", "💀", "🤡", "👀",
+	"🙈", "🙉", "🙊", "💐", "🌹", "🎶", "💃", "🕺", "⚡", "👑"
+];
+
+const PARTY_YT_REELS = [
+	{ id: "party_yt_1", isYouTube: true, videoId: "ysz5S6PUM-U", username: "trending_vibes", caption: "Co-Watch Party Starter Reel 🎬" },
+	{ id: "party_yt_2", isYouTube: true, videoId: "jNQXAC9IVRw", username: "classic_shorts", caption: "Retro Throwback Short ✨" },
+	{ id: "party_yt_3", isYouTube: true, videoId: "aqz-KE-bpKQ", username: "animation_hub", caption: "Big Buck Bunny Short Clip 🐰" },
+];
+
 const ChatPage = () => {
 	const authUser = useAuthStore((state) => state.user);
 	const showToast = useShowToast();
+	const navigate = useNavigate();
 	const [chatUsers, setChatUsers] = useState([]);
 	const [conversationsMap, setConversationsMap] = useState({});
 	const [selectedUserId, setSelectedUserId] = useState(null);
@@ -44,9 +61,31 @@ const ChatPage = () => {
 	const [incomingCall, setIncomingCall] = useState(null);
 	const [, setTick] = useState(0);
 
+	// Shared Reel Player Modal State
+	const [openedSharedReel, setOpenedSharedReel] = useState(null);
+	const [openedReelData, setOpenedReelData] = useState(null);
+	const [isLoadingSharedReel, setIsLoadingSharedReel] = useState(false);
+	const [reelCommentText, setReelCommentText] = useState("");
+	const [ytLiked, setYtLiked] = useState(false);
+	const [ytComments, setYtComments] = useState([]);
+
+	// Reaction Picker State
+	const [reactPickerMsgId, setReactPickerMsgId] = useState(null);
+	const [showFullEmojiDrawer, setShowFullEmojiDrawer] = useState(false);
+	const [customEmojiInput, setCustomEmojiInput] = useState("");
+
+	// Watch Party (Co-Watch Reels Together) State
+	const [isWatchPartyOpen, setIsWatchPartyOpen] = useState(false);
+	const [partyReelsList, setPartyReelsList] = useState(PARTY_YT_REELS);
+	const [partyChatText, setPartyChatText] = useState("");
+	const [floatingReaction, setFloatingReaction] = useState(null);
+
 	const mediaInputRef = useRef(null);
 	const fileInputRef = useRef(null);
 	const messagesEndRef = useRef(null);
+	const typingTimeoutRef = useRef(null);
+	const customEmojiRef = useRef(null);
+	const lastReactionIdRef = useRef(null);
 
 	const getConversationId = (uid1, uid2) => (uid1 < uid2 ? `${uid1}_${uid2}` : `${uid2}_${uid1}`);
 	const selectedUser = chatUsers.find((u) => u.uid === selectedUserId) || null;
@@ -55,6 +94,16 @@ const ChatPage = () => {
 		const timer = setInterval(() => setTick((t) => t + 1), 15000);
 		return () => clearInterval(timer);
 	}, []);
+
+	useEffect(() => {
+		if (!authUser?.uid) return;
+		const updateHeartbeat = () => {
+			updateDoc(doc(firestore, "users", authUser.uid), { lastActive: Date.now() }).catch(() => {});
+		};
+		updateHeartbeat();
+		const hbTimer = setInterval(updateHeartbeat, 30000);
+		return () => clearInterval(hbTimer);
+	}, [authUser?.uid]);
 
 	useEffect(() => {
 		if (!authUser?.uid) return;
@@ -80,6 +129,7 @@ const ChatPage = () => {
 		});
 		return () => unsubscribe();
 	}, [authUser?.uid]);
+
 	useEffect(() => {
 		if (!authUser) return;
 		const following = Array.isArray(authUser.following) ? authUser.following : [];
@@ -121,8 +171,222 @@ const ChatPage = () => {
 			updateDoc(convRef, { unreadBy: arrayRemove(authUser.uid) }).catch(() => {});
 			setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
 		});
-		return () => unsubscribe();
+		return () => {
+			unsubscribe();
+			setDoc(convRef, { typing: { [authUser.uid]: false } }, { merge: true }).catch(() => {});
+		};
 	}, [authUser, selectedUserId]);
+
+	// Load User Reels for Watch Party
+	useEffect(() => {
+		if (!isWatchPartyOpen) return;
+		const loadPartyReels = async () => {
+			try {
+				const q = query(collection(firestore, "reels"), orderBy("createdAt", "desc"));
+				const snap = await getDocs(q);
+				const fetched = [];
+				snap.forEach((d) => fetched.push({ id: d.id, isUserReel: true, ...d.data() }));
+				setPartyReelsList(fetched.length > 0 ? [...fetched, ...PARTY_YT_REELS] : PARTY_YT_REELS);
+			} catch (e) {
+				setPartyReelsList(PARTY_YT_REELS);
+			}
+		};
+		loadPartyReels();
+	}, [isWatchPartyOpen]);
+
+	// Watch Party Live Floating Emoji Sync
+	const activeConv = selectedUser && authUser ? conversationsMap[getConversationId(authUser.uid, selectedUser.uid)] : null;
+	const watchPartyState = activeConv?.watchParty || null;
+
+	useEffect(() => {
+		const latestReact = watchPartyState?.lastReaction;
+		if (latestReact?.id && latestReact.id !== lastReactionIdRef.current) {
+			lastReactionIdRef.current = latestReact.id;
+			setFloatingReaction(latestReact);
+			const t = setTimeout(() => setFloatingReaction(null), 1600);
+			return () => clearTimeout(t);
+		}
+	}, [watchPartyState?.lastReaction?.id]);
+
+	const handleStartOrJoinWatchParty = async () => {
+		if (!authUser || !selectedUser) return;
+		const convId = getConversationId(authUser.uid, selectedUser.uid);
+		const convRef = doc(firestore, "conversations", convId);
+		setIsWatchPartyOpen(true);
+
+		if (!watchPartyState?.active) {
+			await setDoc(convRef, {
+				participants: [authUser.uid, selectedUser.uid],
+				lastMessage: "🍿 Started a Watch Party!",
+				updatedAt: Date.now(),
+				unreadBy: arrayUnion(selectedUser.uid),
+				watchParty: {
+					active: true,
+					hostUid: authUser.uid,
+					hostName: authUser.username,
+					reelIndex: 0,
+					chatMessages: [],
+					lastReaction: null,
+				},
+			}, { merge: true }).catch(() => {});
+		}
+	};
+
+	const handleChangePartyReel = async (newIdx) => {
+		if (!authUser || !selectedUser || partyReelsList.length === 0) return;
+		const wrappedIdx = ((newIdx % partyReelsList.length) + partyReelsList.length) % partyReelsList.length;
+		const convId = getConversationId(authUser.uid, selectedUser.uid);
+		await updateDoc(doc(firestore, "conversations", convId), {
+			"watchParty.reelIndex": wrappedIdx,
+			"watchParty.updatedBy": authUser.username,
+		}).catch(() => {});
+	};
+
+	const handleSendPartyReaction = async (emoji) => {
+		if (!authUser || !selectedUser) return;
+		const convId = getConversationId(authUser.uid, selectedUser.uid);
+		await updateDoc(doc(firestore, "conversations", convId), {
+			"watchParty.lastReaction": {
+				id: `${authUser.uid}_${Date.now()}`,
+				emoji,
+				sender: authUser.username,
+			},
+		}).catch(() => {});
+	};
+
+	const handleSendPartyChat = async (e) => {
+		e.preventDefault();
+		if (!partyChatText.trim() || !authUser || !selectedUser) return;
+		const convId = getConversationId(authUser.uid, selectedUser.uid);
+		const msgObj = {
+			id: `${authUser.uid}_${Date.now()}`,
+			sender: authUser.username,
+			text: partyChatText.trim(),
+		};
+		setPartyChatText("");
+		await updateDoc(doc(firestore, "conversations", convId), {
+			"watchParty.chatMessages": arrayUnion(msgObj),
+		}).catch(() => {});
+	};
+
+	const handleEndWatchParty = async () => {
+		setIsWatchPartyOpen(false);
+		if (!authUser || !selectedUser) return;
+		const convId = getConversationId(authUser.uid, selectedUser.uid);
+		await updateDoc(doc(firestore, "conversations", convId), {
+			"watchParty.active": false,
+		}).catch(() => {});
+	};
+
+	// Listen to real-time updates when a User Reel is opened from Chat
+	useEffect(() => {
+		if (!openedSharedReel || openedSharedReel.isYouTube || !openedSharedReel.id) {
+			setOpenedReelData(null);
+			return;
+		}
+		setIsLoadingSharedReel(true);
+		const unsubscribe = onSnapshot(doc(firestore, "reels", openedSharedReel.id), (snap) => {
+			if (snap.exists()) {
+				setOpenedReelData({ id: snap.id, ...snap.data() });
+			} else {
+				setOpenedReelData(null);
+			}
+			setIsLoadingSharedReel(false);
+		});
+		return () => unsubscribe();
+	}, [openedSharedReel]);
+
+	const handleOpenSharedMedia = (sharedMedia) => {
+		if (!sharedMedia) return;
+		if (sharedMedia.type === "reel") {
+			setYtLiked(false);
+			setYtComments([]);
+			setReelCommentText("");
+			setOpenedSharedReel(sharedMedia);
+		} else {
+			navigate(`/${sharedMedia.ownerUsername}`);
+		}
+	};
+
+	const handleReactToMessage = async (msg, emoji) => {
+		if (!authUser || !selectedUser || !emoji) return;
+		const cleanEmoji = emoji.trim();
+		if (!cleanEmoji) return;
+
+		const convId = getConversationId(authUser.uid, selectedUser.uid);
+		const msgRef = doc(firestore, "conversations", convId, "messages", msg.id);
+		const currentReactions = msg.reactions || {};
+		const nextVal = currentReactions[authUser.uid] === cleanEmoji ? null : cleanEmoji;
+
+		try {
+			await updateDoc(msgRef, {
+				[`reactions.${authUser.uid}`]: nextVal,
+			});
+			if (nextVal && msg.senderId !== authUser.uid) {
+				await updateDoc(doc(firestore, "conversations", convId), {
+					lastMessage: `Reacted ${cleanEmoji} to a message`,
+					updatedAt: Date.now(),
+					unreadBy: arrayUnion(selectedUser.uid),
+				});
+			}
+		} catch (e) {}
+		setReactPickerMsgId(null);
+		setShowFullEmojiDrawer(false);
+		setCustomEmojiInput("");
+	};
+
+	const handleLikeOpenedReel = async () => {
+		if (!openedSharedReel || !authUser) return;
+		if (openedSharedReel.isYouTube) {
+			setYtLiked((prev) => !prev);
+			return;
+		}
+		if (!openedReelData) return;
+		const isLiked = Array.isArray(openedReelData.likes) && openedReelData.likes.includes(authUser.uid);
+		await updateDoc(doc(firestore, "reels", openedReelData.id), {
+			likes: isLiked ? arrayRemove(authUser.uid) : arrayUnion(authUser.uid),
+		});
+	};
+
+	const handleCommentOpenedReel = async (e) => {
+		e.preventDefault();
+		if (!reelCommentText.trim() || !authUser || !openedSharedReel) return;
+		if (openedSharedReel.isYouTube) {
+			setYtComments((prev) => [...prev, { username: authUser.username, text: reelCommentText.trim() }]);
+			setReelCommentText("");
+			return;
+		}
+		if (!openedReelData) return;
+		await updateDoc(doc(firestore, "reels", openedReelData.id), {
+			comments: arrayUnion({
+				id: `${authUser.uid}_${Date.now()}`,
+				userId: authUser.uid,
+				username: authUser.username,
+				profilePicURL: authUser.profilePicURL || "",
+				text: reelCommentText.trim(),
+				createdAt: Date.now(),
+			}),
+		});
+		setReelCommentText("");
+	};
+
+	const handleTextChange = (e) => {
+		const val = e.target.value;
+		setText(val);
+		if (!authUser || !selectedUser) return;
+		const convId = getConversationId(authUser.uid, selectedUser.uid);
+		const convRef = doc(firestore, "conversations", convId);
+
+		setDoc(convRef, {
+			participants: [authUser.uid, selectedUser.uid],
+			typing: { [authUser.uid]: val.trim().length > 0 },
+		}, { merge: true }).catch(() => {});
+
+		if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+		typingTimeoutRef.current = setTimeout(() => {
+			setDoc(convRef, { typing: { [authUser.uid]: false } }, { merge: true }).catch(() => {});
+		}, 2000);
+	};
 
 	const handleFileSelect = (e, category) => {
 		const file = e.target.files?.[0];
@@ -148,6 +412,7 @@ const ChatPage = () => {
 		if ((!text.trim() && !attachment) || !selectedUser || isSending) return;
 		setIsSending(true);
 		const convId = getConversationId(authUser.uid, selectedUser.uid);
+		if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
 		try {
 			let finalAttachment = attachment || null;
 			if (attachment && attachment.url.length > 650 * 1024) {
@@ -167,6 +432,7 @@ const ChatPage = () => {
 				lastMessage: text.trim() || `Sent a ${attachment.type}`,
 				updatedAt: Date.now(),
 				unreadBy: arrayUnion(selectedUser.uid),
+				typing: { [authUser.uid]: false },
 			}, { merge: true });
 			await addDoc(collection(firestore, "conversations", convId, "messages"), {
 				senderId: authUser.uid, text: text.trim(), attachment: finalAttachment, createdAt: Date.now(), seen: false,
@@ -197,6 +463,7 @@ const ChatPage = () => {
 		a.download = att.name || "file";
 		a.click();
 	};
+
 	const startCall = (type) => {
 		if (!selectedUser) return;
 		const newCallId = `${authUser.uid}_${selectedUser.uid}_${Date.now()}`;
@@ -224,9 +491,34 @@ const ChatPage = () => {
 	};
 
 	const selectedOnline = selectedUser ? isUserOnline(selectedUser.lastActive) : false;
+	const isOtherTyping = Boolean(selectedUser && activeConv?.typing?.[selectedUser.uid]);
+
+	const isOpenedReelLiked = openedSharedReel?.isYouTube
+		? ytLiked
+		: Boolean(Array.isArray(openedReelData?.likes) && openedReelData.likes.includes(authUser?.uid));
+	const openedReelLikesCount = openedSharedReel?.isYouTube
+		? (ytLiked ? 1 : 0)
+		: (openedReelData?.likes?.length || 0);
+	const openedReelComments = openedSharedReel?.isYouTube
+		? ytComments
+		: (openedReelData?.comments || []);
+
+	const syncedPartyIdx = (watchPartyState?.reelIndex || 0) % partyReelsList.length;
+	const currentPartyReel = partyReelsList[syncedPartyIdx] || PARTY_YT_REELS[0];
+	const partyChatMessages = Array.isArray(watchPartyState?.chatMessages) ? watchPartyState.chatMessages.slice(-6) : [];
 
 	return (
 		<Flex h={"100vh"} w={"full"} maxW={"1000px"} mx={"auto"} borderX={"1px solid"} borderColor={"whiteAlpha.300"} position={"relative"}>
+			<style>{`
+				@keyframes typingBounce {
+					0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+					40% { transform: translateY(-4px); opacity: 1; }
+				}
+				@keyframes partyFloat {
+					0% { transform: translateY(0) scale(0.8); opacity: 1; }
+					100% { transform: translateY(-130px) scale(1.4); opacity: 0; }
+				}
+			`}</style>
 			{incomingCall && !activeCall && (
 				<Flex position={"fixed"} top={5} right={5} zIndex={9999} bg={"gray.800"} border={"1px solid"} borderColor={"blue.400"} p={4} borderRadius={"xl"} align={"center"} gap={4} boxShadow={"xl"}>
 					<Avatar src={incomingCall.callerPic} size={"md"} />
@@ -250,6 +542,7 @@ const ChatPage = () => {
 							const conv = conversationsMap[getConversationId(authUser.uid, u.uid)];
 							const isUnread = Array.isArray(conv?.unreadBy) && conv.unreadBy.includes(authUser.uid);
 							const online = isUserOnline(u.lastActive);
+							const friendTyping = Boolean(conv?.typing?.[u.uid]);
 							return (
 								<Flex key={u.uid} p={4} gap={3} align={"center"} cursor={"pointer"} bg={selectedUser?.uid === u.uid ? "whiteAlpha.200" : "transparent"} _hover={{ bg: "whiteAlpha.100" }} onClick={() => setSelectedUserId(u.uid)}>
 									<Avatar src={u.profilePicURL} size={"md"}>
@@ -257,9 +550,15 @@ const ChatPage = () => {
 									</Avatar>
 									<VStack align={"start"} spacing={0} flex={1} overflow={"hidden"}>
 										<Text fontWeight={"bold"} fontSize={"sm"}>{u.username}</Text>
-										<Text fontSize={"xs"} color={isUnread ? "white" : "gray.400"} fontWeight={isUnread ? "bold" : "normal"} noOfLines={1}>
-											{conv?.lastMessage || (online ? "Active now" : u.fullName)}
-										</Text>
+										{friendTyping ? (
+											<Text fontSize={"xs"} color={"blue.300"} fontWeight={"bold"} fontStyle={"italic"}>
+												Typing...
+											</Text>
+										) : (
+											<Text fontSize={"xs"} color={isUnread ? "white" : "gray.400"} fontWeight={isUnread ? "bold" : "normal"} noOfLines={1}>
+												{conv?.lastMessage || (online ? "Active now" : u.fullName)}
+											</Text>
+										)}
 									</VStack>
 									{isUnread && <Box w={"10px"} h={"10px"} borderRadius={"full"} bg={"blue.400"} />}
 								</Flex>
@@ -285,40 +584,253 @@ const ChatPage = () => {
 								</Avatar>
 								<VStack align={"start"} spacing={0}>
 									<Text fontWeight={"bold"} fontSize={"md"}>{selectedUser.username}</Text>
-									<Text fontSize={"11px"} color={selectedOnline ? "green.400" : "gray.400"}>
-										{selectedOnline ? "Active now" : selectedUser.lastActive ? `Active ${timeAgo(selectedUser.lastActive)}` : "Offline"}
+									<Text fontSize={"11px"} color={isOtherTyping ? "blue.300" : selectedOnline ? "green.400" : "gray.400"} fontWeight={isOtherTyping ? "bold" : "normal"}>
+										{isOtherTyping ? "Typing..." : selectedOnline ? "Active now" : selectedUser.lastActive ? `Active ${timeAgo(selectedUser.lastActive)}` : "Offline"}
 									</Text>
 								</VStack>
 							</Flex>
-							<Flex gap={2}>
+							<Flex gap={1.5} align={"center"}>
+								<Button
+									size={"xs"}
+									colorScheme='purple'
+									variant={watchPartyState?.active ? "solid" : "outline"}
+									leftIcon={<BsTv />}
+									onClick={handleStartOrJoinWatchParty}
+								>
+									{watchPartyState?.active ? "Join Party" : "Watch Together"}
+								</Button>
 								<IconButton icon={<BsTelephone size={18} />} aria-label='Audio Call' variant='ghost' onClick={() => startCall("audio")} />
 								<IconButton icon={<BsCameraVideo size={20} />} aria-label='Video Call' variant='ghost' onClick={() => startCall("video")} />
 							</Flex>
 						</Flex>
-						<VStack flex={1} p={4} spacing={3} overflowY={"auto"} align={"stretch"}>
+
+						{watchPartyState?.active && !isWatchPartyOpen && (
+							<Flex bgGradient='linear(to-r, purple.700, pink.600)' px={4} py={2} align={"center"} justify={"space-between"}>
+								<Text fontSize={"xs"} fontWeight={"bold"}>
+									🍿 Watch Party is LIVE with @{selectedUser.username}!
+								</Text>
+								<Button size={"xs"} bg={"white"} color={"black"} onClick={() => setIsWatchPartyOpen(true)}>
+									Join Now
+								</Button>
+							</Flex>
+						)}
+
+						<VStack flex={1} p={4} spacing={3.5} overflowY={"auto"} align={"stretch"}>
 							{messages.map((msg, idx) => {
 								const isMe = msg.senderId === authUser.uid;
 								const isLastMsg = idx === messages.length - 1;
+								const reactionsList = Object.values(msg.reactions || {}).filter(Boolean);
+
 								return (
-									<Flex key={msg.id} direction={"column"} align={isMe ? "flex-end" : "flex-start"}>
-										<Box maxW={"70%"} bg={msg.senderId === authUser.uid ? "blue.500" : "whiteAlpha.200"} color={"white"} px={4} py={2} borderRadius={"18px"}>
-											{msg.attachment?.type === "image" && <Image src={msg.attachment.url} borderRadius={"md"} mb={msg.text ? 2 : 0} maxH={"250px"} />}
-											{msg.attachment?.type === "video" && (
-												msg.attachment.url
-													? <video src={msg.attachment.url} controls style={{ maxHeight: "250px", borderRadius: "8px", marginBottom: msg.text ? "8px" : "0" }} />
-													: <Button size={"xs"} onClick={() => handleDownloadChunked(msg.attachment)}>Download Video ({msg.attachment.name})</Button>
-											)}
-											{msg.attachment?.type === "file" && (
-												<Flex cursor={"pointer"} onClick={() => handleDownloadChunked(msg.attachment)} align={"center"} gap={2} bg={"blackAlpha.400"} p={2} borderRadius={"md"} mb={msg.text ? 2 : 0}>
-													<AiOutlineFile size={20} /><Text fontSize={"xs"} textDecoration={"underline"}>{msg.attachment.name}</Text>
+									<Flex key={msg.id} direction={"column"} align={isMe ? "flex-end" : "flex-start"} position={"relative"}>
+										{reactPickerMsgId === msg.id && (
+											<Box
+												bg={"gray.800"}
+												border={"1px solid"}
+												borderColor={"whiteAlpha.300"}
+												borderRadius={"2xl"}
+												p={2}
+												mb={1.5}
+												boxShadow={"xl"}
+												zIndex={15}
+												maxW={"270px"}
+											>
+												<Flex gap={2} align={"center"}>
+													{QUICK_REACTIONS.map((emoji) => (
+														<Text
+															key={emoji}
+															fontSize={"lg"}
+															cursor={"pointer"}
+															_hover={{ transform: "scale(1.25)" }}
+															transition={"0.15s"}
+															onClick={() => handleReactToMessage(msg, emoji)}
+														>
+															{emoji}
+														</Text>
+													))}
+													<IconButton
+														icon={<BsPlusLg size={12} />}
+														size={"xs"}
+														borderRadius={"full"}
+														bg={"whiteAlpha.200"}
+														color={"white"}
+														_hover={{ bg: "whiteAlpha.300" }}
+														onClick={() => {
+															setShowFullEmojiDrawer((prev) => !prev);
+															setTimeout(() => customEmojiRef.current?.focus(), 100);
+														}}
+														aria-label='More emojis'
+													/>
 												</Flex>
-											)}
-											{msg.text && <Text fontSize={"sm"}>{msg.text}</Text>}
-										</Box>
+
+												{showFullEmojiDrawer && (
+													<Box mt={2} pt={2} borderTop={"1px solid"} borderColor={"whiteAlpha.200"}>
+														<Flex flexWrap={"wrap"} gap={1.5} maxH={"110px"} overflowY={"auto"} mb={2}>
+															{ALL_REACTIONS.map((emoji) => (
+																<Text
+																	key={emoji}
+																	fontSize={"md"}
+																	cursor={"pointer"}
+																	p={0.5}
+																	borderRadius={"md"}
+																	_hover={{ bg: "whiteAlpha.200", transform: "scale(1.2)" }}
+																	onClick={() => handleReactToMessage(msg, emoji)}
+																>
+																	{emoji}
+																</Text>
+															))}
+														</Flex>
+														<Flex
+															as='form'
+															onSubmit={(e) => {
+																e.preventDefault();
+																if (customEmojiInput.trim()) handleReactToMessage(msg, customEmojiInput);
+															}}
+															gap={1}
+														>
+															<Input
+																ref={customEmojiRef}
+																size={"xs"}
+																placeholder='Any emoji from keyboard...'
+																value={customEmojiInput}
+																onChange={(e) => {
+																	const val = e.target.value;
+																	setCustomEmojiInput(val);
+																	if (val.trim()) handleReactToMessage(msg, val);
+																}}
+																bg={"blackAlpha.600"}
+																border={"none"}
+																borderRadius={"md"}
+															/>
+														</Flex>
+													</Box>
+												)}
+											</Box>
+										)}
+
+										<Flex align={"center"} gap={1.5} flexDirection={isMe ? "row-reverse" : "row"}>
+											<Box>
+												{msg.sharedMedia && (
+													<Box
+														maxW={"240px"}
+														bg={"gray.800"}
+														border={"1px solid"}
+														borderColor={"whiteAlpha.300"}
+														borderRadius={"xl"}
+														overflow={"hidden"}
+														mb={msg.text ? 1.5 : 0}
+														cursor={"pointer"}
+														_hover={{ borderColor: "blue.400" }}
+														onClick={() => handleOpenSharedMedia(msg.sharedMedia)}
+													>
+														<Flex px={3} py={1.5} bg={"blackAlpha.600"} align={"center"} justify={"space-between"}>
+															<Text fontSize={"10px"} fontWeight={"bold"} color={"blue.300"}>
+																{msg.sharedMedia.type === "reel" ? "🎬 SHARED REEL" : "🖼️ SHARED POST"}
+															</Text>
+															<Text fontSize={"10px"} color={"gray.400"}>@{msg.sharedMedia.ownerUsername}</Text>
+														</Flex>
+														<Box position={"relative"}>
+															{msg.sharedMedia.thumbnail ? (
+																<Image src={msg.sharedMedia.thumbnail} w={"100%"} maxH={"200px"} objectFit={"cover"} />
+															) : (
+																<Flex h={"120px"} bg={"blackAlpha.700"} align={"center"} justify={"center"}>
+																	<BsPlayFill size={36} color='white' />
+																</Flex>
+															)}
+															{msg.sharedMedia.type === "reel" && (
+																<Flex position={"absolute"} inset={0} bg={"blackAlpha.300"} align={"center"} justify={"center"}>
+																	<Flex w={"42px"} h={"42px"} borderRadius={"full"} bg={"blackAlpha.700"} align={"center"} justify={"center"}>
+																		<BsPlayFill size={24} color='white' />
+																	</Flex>
+																</Flex>
+															)}
+														</Box>
+														<Box p={2.5}>
+															<Text fontSize={"xs"} noOfLines={2} color={"gray.200"}>
+																{msg.sharedMedia.caption || "Tap to watch & react"}
+															</Text>
+														</Box>
+													</Box>
+												)}
+
+												{(msg.text || msg.attachment) && (
+													<Box maxW={"280px"} bg={msg.senderId === authUser.uid ? "blue.500" : "whiteAlpha.200"} color={"white"} px={4} py={2} borderRadius={"18px"}>
+														{msg.attachment?.type === "image" && <Image src={msg.attachment.url} borderRadius={"md"} mb={msg.text ? 2 : 0} maxH={"250px"} />}
+														{msg.attachment?.type === "video" && (
+															msg.attachment.url
+																? <video src={msg.attachment.url} controls style={{ maxHeight: "250px", borderRadius: "8px", marginBottom: msg.text ? "8px" : "0" }} />
+																: <Button size={"xs"} onClick={() => handleDownloadChunked(msg.attachment)}>Download Video ({msg.attachment.name})</Button>
+														)}
+														{msg.attachment?.type === "file" && (
+															<Flex cursor={"pointer"} onClick={() => handleDownloadChunked(msg.attachment)} align={"center"} gap={2} bg={"blackAlpha.400"} p={2} borderRadius={"md"} mb={msg.text ? 2 : 0}>
+																<AiOutlineFile size={20} /><Text fontSize={"xs"} textDecoration={"underline"}>{msg.attachment.name}</Text>
+															</Flex>
+														)}
+														{msg.text && <Text fontSize={"sm"}>{msg.text}</Text>}
+													</Box>
+												)}
+											</Box>
+
+											<Box
+												cursor={"pointer"}
+												opacity={0.6}
+												_hover={{ opacity: 1 }}
+												fontSize={"14px"}
+												px={1}
+												onClick={() => {
+													if (reactPickerMsgId === msg.id) {
+														setReactPickerMsgId(null);
+														setShowFullEmojiDrawer(false);
+													} else {
+														setReactPickerMsgId(msg.id);
+														setShowFullEmojiDrawer(false);
+														setCustomEmojiInput("");
+													}
+												}}
+												title='React'
+											>
+												😊
+											</Box>
+										</Flex>
+
+										{reactionsList.length > 0 && (
+											<Flex
+												bg={"gray.800"}
+												border={"1px solid"}
+												borderColor={"whiteAlpha.300"}
+												borderRadius={"full"}
+												px={2}
+												py={0.5}
+												mt={-1.5}
+												gap={1}
+												fontSize={"12px"}
+												zIndex={2}
+												cursor={"pointer"}
+												onClick={() => {
+													setReactPickerMsgId(msg.id);
+													setShowFullEmojiDrawer(false);
+												}}
+											>
+												{reactionsList.map((r, rIdx) => (
+													<Text key={rIdx}>{r}</Text>
+												))}
+											</Flex>
+										)}
+
 										{isMe && isLastMsg && <Text fontSize={"10px"} color={"gray.400"} mt={1} mr={1}>{msg.seen ? "Seen" : "Sent"}</Text>}
 									</Flex>
 								);
 							})}
+							{isOtherTyping && (
+								<Flex align={"center"} gap={2}>
+									<Avatar src={selectedUser.profilePicURL} size={"xs"} />
+									<Flex bg={"whiteAlpha.200"} px={3.5} py={2.5} borderRadius={"18px"} gap={1} align={"center"}>
+										<Box w={"6px"} h={"6px"} borderRadius={"full"} bg={"gray.300"} style={{ animation: "typingBounce 1.2s infinite ease-in-out 0s" }} />
+										<Box w={"6px"} h={"6px"} borderRadius={"full"} bg={"gray.300"} style={{ animation: "typingBounce 1.2s infinite ease-in-out 0.2s" }} />
+										<Box w={"6px"} h={"6px"} borderRadius={"full"} bg={"gray.300"} style={{ animation: "typingBounce 1.2s infinite ease-in-out 0.4s" }} />
+									</Flex>
+								</Flex>
+							)}
 							<div ref={messagesEndRef} />
 						</VStack>
 						{attachment && (
@@ -335,12 +847,228 @@ const ChatPage = () => {
 							<input type='file' hidden ref={fileInputRef} onChange={(e) => handleFileSelect(e, "file")} />
 							<IconButton icon={<BsImage />} aria-label='Photo or video' variant='ghost' onClick={() => mediaInputRef.current.click()} />
 							<IconButton icon={<BsPaperclip />} aria-label='Attach file' variant='ghost' onClick={() => fileInputRef.current.click()} />
-							<Input placeholder='Message...' value={text} onChange={(e) => setText(e.target.value)} borderRadius={"full"} bg={"whiteAlpha.100"} border={"none"} />
+							<Input placeholder='Message...' value={text} onChange={handleTextChange} borderRadius={"full"} bg={"whiteAlpha.100"} border={"none"} />
 							<IconButton type='submit' icon={<BsSend />} aria-label='Send' colorScheme='blue' borderRadius={"full"} isLoading={isSending} />
 						</Flex>
 					</>
 				)}
 			</Flex>
+
+			{/* Co-Watch Reels Party Modal */}
+			<Modal isOpen={isWatchPartyOpen} onClose={() => setIsWatchPartyOpen(false)} isCentered size={"md"}>
+				<ModalOverlay bg={"blackAlpha.900"} />
+				<ModalContent bg={"gray.900"} color={"white"} border={"1px solid"} borderColor={"purple.400"} borderRadius={"2xl"} overflow={"hidden"}>
+					<ModalHeader fontSize={"sm"} py={2.5} bgGradient='linear(to-r, purple.800, pink.700)'>
+						<Flex align={"center"} justify={"space-between"} pr={6}>
+							<Text>🍿 Watch Party with @{selectedUser?.username}</Text>
+							<Button size={"xs"} colorScheme='red' onClick={handleEndWatchParty}>
+								End Party
+							</Button>
+						</Flex>
+					</ModalHeader>
+					<ModalCloseButton />
+					<ModalBody p={0}>
+						<Box h={"390px"} bg={"black"} position={"relative"}>
+							{currentPartyReel?.isYouTube ? (
+								<iframe
+									key={currentPartyReel.videoId}
+									src={`https://www.youtube.com/embed/${currentPartyReel.videoId}?autoplay=1&rel=0`}
+									title='Watch Party Reel'
+									allow='autoplay; encrypted-media; fullscreen'
+									style={{ width: "100%", height: "100%", border: "none" }}
+								/>
+							) : currentPartyReel?.videoURL ? (
+								<video
+									key={currentPartyReel.id}
+									src={currentPartyReel.videoURL}
+									controls
+									autoPlay
+									loop
+									playsInline
+									style={{ width: "100%", height: "100%", objectFit: "contain" }}
+								/>
+							) : null}
+
+							{/* Synced Previous / Next Reel Controls */}
+							<IconButton
+								icon={<BsChevronLeft />}
+								size={"sm"}
+								borderRadius={"full"}
+								position={"absolute"}
+								left={2}
+								top={"50%"}
+								transform={"translateY(-50%)"}
+								bg={"blackAlpha.800"}
+								color={"white"}
+								onClick={() => handleChangePartyReel(syncedPartyIdx - 1)}
+								aria-label='Previous Party Reel'
+								zIndex={5}
+							/>
+							<IconButton
+								icon={<BsChevronRight />}
+								size={"sm"}
+								borderRadius={"full"}
+								position={"absolute"}
+								right={2}
+								top={"50%"}
+								transform={"translateY(-50%)"}
+								bg={"blackAlpha.800"}
+								color={"white"}
+								onClick={() => handleChangePartyReel(syncedPartyIdx + 1)}
+								aria-label='Next Party Reel'
+								zIndex={5}
+							/>
+
+							{/* Floating Live Reaction Overlay */}
+							{floatingReaction && (
+								<VStack
+									position={"absolute"}
+									bottom={10}
+									right={6}
+									spacing={0}
+									zIndex={8}
+									pointerEvents={"none"}
+									style={{ animation: "partyFloat 1.5s ease-out forwards" }}
+								>
+									<Text fontSize={"36px"}>{floatingReaction.emoji}</Text>
+									<Text fontSize={"10px"} bg={"blackAlpha.800"} px={1.5} borderRadius={"full"}>
+										@{floatingReaction.sender}
+									</Text>
+								</VStack>
+							)}
+						</Box>
+
+						<Box p={3}>
+							<Flex justify={"space-between"} align={"center"} mb={2}>
+								<Text fontSize={"xs"} fontWeight={"bold"} color={"purple.300"} noOfLines={1}>
+									@{currentPartyReel?.username} • Reel {syncedPartyIdx + 1}/{partyReelsList.length}
+								</Text>
+								<Flex gap={1.5}>
+									{["❤️", "😂", "🔥", "😮", "👏"].map((em) => (
+										<Text
+											key={em}
+											fontSize={"md"}
+											cursor={"pointer"}
+											_hover={{ transform: "scale(1.25)" }}
+											onClick={() => handleSendPartyReaction(em)}
+										>
+											{em}
+										</Text>
+									))}
+								</Flex>
+							</Flex>
+
+							<VStack align={"stretch"} spacing={1} maxH={"85px"} overflowY={"auto"} bg={"blackAlpha.500"} p={2} borderRadius={"md"} mb={2}>
+								{partyChatMessages.length === 0 ? (
+									<Text fontSize={"11px"} color={"gray.500"}>Send a live reaction or message while watching together!</Text>
+								) : (
+									partyChatMessages.map((m) => (
+										<Text key={m.id} fontSize={"xs"}>
+											<Text as='span' fontWeight={"bold"} color={"pink.300"} mr={1.5}>@{m.sender}:</Text>
+											{m.text}
+										</Text>
+									))
+								)}
+							</VStack>
+
+							<Flex as='form' onSubmit={handleSendPartyChat} gap={2}>
+								<Input
+									size={"xs"}
+									placeholder='Live party chat...'
+									value={partyChatText}
+									onChange={(e) => setPartyChatText(e.target.value)}
+									bg={"whiteAlpha.100"}
+									border={"none"}
+									borderRadius={"full"}
+								/>
+								<IconButton type='submit' icon={<BsSend />} size={"xs"} colorScheme='purple' borderRadius={"full"} aria-label='Send party chat' />
+							</Flex>
+						</Box>
+					</ModalBody>
+				</ModalContent>
+			</Modal>
+
+			{/* Shared Reel Viewer & Reaction Modal */}
+			<Modal isOpen={!!openedSharedReel} onClose={() => setOpenedSharedReel(null)} isCentered size={"md"}>
+				<ModalOverlay bg={"blackAlpha.900"} />
+				<ModalContent bg={"gray.900"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.300"} borderRadius={"2xl"} overflow={"hidden"}>
+					<ModalHeader fontSize={"sm"} py={2.5} borderBottom={"1px solid"} borderColor={"whiteAlpha.200"}>
+						🎬 Reel by @{openedSharedReel?.ownerUsername}
+					</ModalHeader>
+					<ModalCloseButton />
+					<ModalBody p={0}>
+						<Box h={"420px"} bg={"black"} position={"relative"}>
+							{openedSharedReel?.isYouTube ? (
+								<iframe
+									src={`https://www.youtube.com/embed/${openedSharedReel.videoId}?autoplay=1&rel=0`}
+									title='Shared Reel'
+									allow='autoplay; encrypted-media; fullscreen'
+									style={{ width: "100%", height: "100%", border: "none" }}
+								/>
+							) : isLoadingSharedReel ? (
+								<Flex h={"100%"} align={"center"} justify={"center"}><Spinner /></Flex>
+							) : openedReelData?.videoURL ? (
+								<video
+									src={openedReelData.videoURL}
+									controls
+									autoPlay
+									loop
+									playsInline
+									style={{ width: "100%", height: "100%", objectFit: "contain" }}
+								/>
+							) : (
+								<Flex h={"100%"} align={"center"} justify={"center"} color={"gray.400"}>
+									<Text fontSize={"sm"}>This reel is no longer available.</Text>
+								</Flex>
+							)}
+						</Box>
+
+						<Box p={3.5}>
+							<Flex align={"center"} justify={"space-between"} mb={2}>
+								<Text fontSize={"xs"} color={"gray.200"} noOfLines={2} flex={1} mr={2}>
+									{openedReelData?.caption || openedSharedReel?.caption}
+								</Text>
+								<Flex align={"center"} gap={1.5}>
+									<IconButton
+										icon={isOpenedReelLiked ? <BsHeartFill color='#F56565' size={18} /> : <BsHeart size={18} />}
+										size={"sm"}
+										variant='ghost'
+										onClick={handleLikeOpenedReel}
+										aria-label='Like reel'
+									/>
+									<Text fontSize={"xs"} fontWeight={"bold"}>{openedReelLikesCount}</Text>
+								</Flex>
+							</Flex>
+
+							<VStack align={"stretch"} spacing={1.5} maxH={"110px"} overflowY={"auto"} mb={2.5} bg={"blackAlpha.400"} p={2} borderRadius={"md"}>
+								{openedReelComments.length === 0 ? (
+									<Text fontSize={"11px"} color={"gray.500"}>No comments yet. Be the first to react!</Text>
+								) : (
+									openedReelComments.map((c, idx) => (
+										<Text key={c.id || idx} fontSize={"xs"}>
+											<Text as='span' fontWeight={"bold"} mr={1.5}>{c.username}:</Text>
+											{c.text}
+										</Text>
+									))
+								)}
+							</VStack>
+
+							<Flex as='form' onSubmit={handleCommentOpenedReel} gap={2}>
+								<Input
+									size={"sm"}
+									placeholder='Comment on this reel...'
+									value={reelCommentText}
+									onChange={(e) => setReelCommentText(e.target.value)}
+									bg={"whiteAlpha.100"}
+									border={"none"}
+									borderRadius={"full"}
+								/>
+								<IconButton type='submit' icon={<BsSend />} size={"sm"} colorScheme='blue' borderRadius={"full"} aria-label='Send comment' />
+							</Flex>
+						</Box>
+					</ModalBody>
+				</ModalContent>
+			</Modal>
 
 			{activeCall && (
 				<CallModal

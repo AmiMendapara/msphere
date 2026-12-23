@@ -18,7 +18,6 @@ const CommentsModal = ({ isOpen, onClose, post }) => {
 	const commentRef = useRef(null);
 	const commentsContainerRef = useRef(null);
 	const handleSubmitComment = async (e) => {
-		// do not refresh the page, prevent it
 		e.preventDefault();
 		await handlePostComment(post.id, commentRef.current.value);
 		commentRef.current.value = "";
@@ -26,7 +25,9 @@ const CommentsModal = ({ isOpen, onClose, post }) => {
 
 	useEffect(() => {
 		const scrollToBottom = () => {
-			commentsContainerRef.current.scrollTop = commentsContainerRef.current.scrollHeight;
+			if (commentsContainerRef.current) {
+				commentsContainerRef.current.scrollTop = commentsContainerRef.current.scrollHeight;
+			}
 		};
 		if (isOpen) {
 			setTimeout(() => {
@@ -51,7 +52,7 @@ const CommentsModal = ({ isOpen, onClose, post }) => {
 						ref={commentsContainerRef}
 					>
 						{post.comments.map((comment, idx) => (
-							<Comment key={idx} comment={comment} />
+							<Comment key={comment.id || idx} comment={comment} postId={post.id} />
 						))}
 					</Flex>
 					<form onSubmit={handleSubmitComment} style={{ marginTop: "2rem" }}>
@@ -69,41 +70,3 @@ const CommentsModal = ({ isOpen, onClose, post }) => {
 };
 
 export default CommentsModal;
-
-// COPY AND PASTE AS THE STARTER CODE FOR THE COMMENTS MODAL COMPONENT
-// import {
-// 	Button,
-// 	Flex,
-// 	Input,
-// 	Modal,
-// 	ModalBody,
-// 	ModalCloseButton,
-// 	ModalContent,
-// 	ModalHeader,
-// 	ModalOverlay,
-// } from "@chakra-ui/react";
-
-// const CommentsModal = ({ isOpen, onClose }) => {
-// 	return (
-// 		<Modal isOpen={isOpen} onClose={onClose} motionPreset='slideInLeft'>
-// 			<ModalOverlay />
-// 			<ModalContent bg={"black"} border={"1px solid gray"} maxW={"400px"}>
-// 				<ModalHeader>Comments</ModalHeader>
-// 				<ModalCloseButton />
-// 				<ModalBody pb={6}>
-// 					<Flex mb={4} gap={4} flexDir={"column"} maxH={"250px"} overflowY={"auto"}></Flex>
-// 					<form style={{ marginTop: "2rem" }}>
-// 						<Input placeholder='Comment' size={"sm"} />
-// 						<Flex w={"full"} justifyContent={"flex-end"}>
-// 							<Button type='submit' ml={"auto"} size={"sm"} my={4}>
-// 								Post
-// 							</Button>
-// 						</Flex>
-// 					</form>
-// 				</ModalBody>
-// 			</ModalContent>
-// 		</Modal>
-// 	);
-// };
-
-// export default CommentsModal;

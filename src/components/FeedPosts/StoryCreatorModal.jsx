@@ -79,14 +79,21 @@ export const STORY_FILTERS = [
 	{ name: "Los Angeles", css: "contrast(1.15) saturate(1.35) brightness(1.05)", layout: "single", frame: "none", anim: "none" },
 	{ name: "Tokyo", css: "contrast(1.2) saturate(0.85) hue-rotate(-10deg)", layout: "single", frame: "none", anim: "none" },
 	{ name: "Golden Hour", css: "sepia(0.35) saturate(1.5) brightness(1.06)", layout: "single", frame: "none", anim: "none" },
+	{ name: "Vintage 90s", css: "sepia(0.28) contrast(0.9) brightness(1.04) saturate(1.25)", layout: "single", frame: "none", anim: "none" },
+	{ name: "Moody Dark", css: "contrast(1.3) brightness(0.85) saturate(0.8)", layout: "single", frame: "none", anim: "none" },
+	{ name: "Rose Glow", css: "brightness(1.08) saturate(1.25) hue-rotate(-18deg)", layout: "single", frame: "none", anim: "none" },
+	{ name: "Cool Teal", css: "contrast(1.12) saturate(1.15) hue-rotate(15deg)", layout: "single", frame: "none", anim: "none" },
 	{ name: "Cyberpunk", css: "saturate(1.7) hue-rotate(25deg) contrast(1.2)", layout: "single", frame: "none", anim: "none" },
 	{ name: "B&W Noir", css: "grayscale(1) contrast(1.35)", layout: "single", frame: "none", anim: "none" },
-	{ name: "🪞 2-Split", css: "contrast(1.08) saturate(1.15)", layout: "split2", frame: "none", anim: "none" },
-	{ name: "🎞️ 3-Strip", css: "sepia(0.18) contrast(1.1)", layout: "strip3", frame: "film", anim: "none" },
-	{ name: "⊞ 4-Grid", css: "saturate(1.2)", layout: "grid4", frame: "none", anim: "none" },
+	{ name: "📰 Magazine", css: "contrast(1.15) saturate(1.2)", layout: "single", frame: "magazine", anim: "none" },
+	{ name: "📮 Stamp", css: "sepia(0.2) contrast(1.08)", layout: "single", frame: "stamp", anim: "none" },
+	{ name: "🤍 Heart Frame", css: "brightness(1.06) saturate(1.2)", layout: "single", frame: "heart", anim: "none" },
 	{ name: "📸 Polaroid", css: "brightness(1.05) contrast(1.05)", layout: "single", frame: "polaroid", anim: "none" },
 	{ name: "🌈 Neon Frame", css: "saturate(1.25) contrast(1.1)", layout: "single", frame: "neon", anim: "none" },
 	{ name: "🎬 Cinema", css: "contrast(1.2) saturate(0.9)", layout: "single", frame: "cinema", anim: "none" },
+	{ name: "🪞 2-Split", css: "contrast(1.08) saturate(1.15)", layout: "split2", frame: "none", anim: "none" },
+	{ name: "🎞️ 3-Strip", css: "sepia(0.18) contrast(1.1)", layout: "strip3", frame: "film", anim: "none" },
+	{ name: "⊞ 4-Grid", css: "saturate(1.2)", layout: "grid4", frame: "none", anim: "none" },
 	{ name: "💖 Hearts", css: "brightness(1.05) saturate(1.2)", layout: "single", frame: "none", anim: "hearts" },
 	{ name: "✨ Sparkles", css: "brightness(1.08) contrast(1.05)", layout: "single", frame: "none", anim: "sparkles" },
 	{ name: "❄️ Snowfall", css: "brightness(1.05) hue-rotate(10deg)", layout: "single", frame: "none", anim: "snow" },
@@ -95,7 +102,14 @@ export const STORY_FILTERS = [
 export const StoryMediaRenderer = ({ media, effectObj, maxH = "470px" }) => {
 	if (!media) return null;
 	const ef = effectObj || STORY_FILTERS[0];
-	const particles = ef.anim === "hearts" ? ["❤️", "💖", "💕", "💗", "💓", "💞"] : ef.anim === "sparkles" ? ["✨", "⭐", "🌟", "💫", "✨", "⭐"] : ef.anim === "snow" ? ["❄️", "❅", "❆", "❄️", "❅", "❆"] : [];
+	const particles =
+		ef.anim === "hearts"
+			? ["❤️", "💖", "💕", "💗", "💓", "💞"]
+			: ef.anim === "sparkles"
+			? ["✨", "⭐", "🌟", "💫", "✨", "⭐"]
+			: ef.anim === "snow"
+			? ["❄️", "❅", "❆", "❄️", "❅", "❆"]
+			: [];
 
 	const frameStyle =
 		ef.frame === "polaroid"
@@ -106,6 +120,12 @@ export const StoryMediaRenderer = ({ media, effectObj, maxH = "470px" }) => {
 			? { borderTop: "28px solid #000", borderBottom: "28px solid #000", borderLeft: "8px dashed #fff", borderRight: "8px dashed #fff" }
 			: ef.frame === "film"
 			? { borderLeft: "6px dashed rgba(255,255,255,0.7)", borderRight: "6px dashed rgba(255,255,255,0.7)", padding: "4px" }
+			: ef.frame === "stamp"
+			? { border: "10px dotted #F8FAFC", borderRadius: "8px", padding: "6px", background: "#1E293B", boxShadow: "0 8px 20px rgba(0,0,0,0.7)" }
+			: ef.frame === "magazine"
+			? { border: "3px solid #FDE047", borderRadius: "4px" }
+			: ef.frame === "heart"
+			? { borderRadius: "50% 50% 45% 45% / 40% 40% 60% 60%", border: "5px solid #F43F5E", boxShadow: "0 0 20px rgba(244,63,94,0.6)" }
 			: {};
 
 	const renderSingle = (key = 0, extraStyle = {}) =>
@@ -117,6 +137,17 @@ export const StoryMediaRenderer = ({ media, effectObj, maxH = "470px" }) => {
 
 	return (
 		<Box position={"relative"} w={"100%"} h={maxH} display={"flex"} alignItems={"center"} justifyContent={"center"} overflow={"hidden"} style={frameStyle}>
+			{ef.frame === "magazine" && (
+				<Box position={"absolute"} top={2} left={0} right={0} textAlign={"center"} zIndex={4} pointerEvents={"none"}>
+					<Text fontFamily={"Georgia, serif"} fontSize={"26px"} fontWeight={"900"} letterSpacing={"4px"} color={"#FDE047"} textShadow={"0 2px 10px rgba(0,0,0,0.95)"}>
+						MSPHERE
+					</Text>
+					<Text fontSize={"9px"} letterSpacing={"2px"} color={"white"} bg={"blackAlpha.700"} display={"inline-block"} px={2} borderRadius={"sm"}>
+						EXCLUSIVE EDITION • {new Date().getFullYear()}
+					</Text>
+				</Box>
+			)}
+
 			{ef.layout === "split2" ? (
 				<Grid templateColumns={"1fr 1fr"} gap={1} w={"100%"} h={"100%"}>
 					{renderSingle(1)}
@@ -135,12 +166,10 @@ export const StoryMediaRenderer = ({ media, effectObj, maxH = "470px" }) => {
 					{renderSingle(3, { transform: "scaleX(-1)" })}
 					{renderSingle(4)}
 				</Grid>
+			) : media.type === "image" ? (
+				<Image src={media.url} maxH={maxH} objectFit={"contain"} filter={ef.css} pointerEvents={"none"} />
 			) : (
-				media.type === "image" ? (
-					<Image src={media.url} maxH={maxH} objectFit={"contain"} filter={ef.css} pointerEvents={"none"} />
-				) : (
-					<video src={media.url} controls autoPlay muted playsInline style={{ maxHeight: maxH, filter: ef.css }} />
-				)
+				<video src={media.url} controls autoPlay muted playsInline style={{ maxHeight: maxH, filter: ef.css }} />
 			)}
 
 			{particles.length > 0 && (
@@ -163,6 +192,7 @@ export const StoryMediaRenderer = ({ media, effectObj, maxH = "470px" }) => {
 		</Box>
 	);
 };
+
 
 
 const WAVE_BARS = Array.from({ length: 24 }, (_, i) => 10 + ((i * 7) % 18));
@@ -273,6 +303,25 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 	const [isDrawing, setIsDrawing] = useState(false);
 	const [drawColor, setDrawColor] = useState("#EC4899");
 	const [drawingDataUrl, setDrawingDataUrl] = useState("");
+		const [dualPhotoUrl, setDualPhotoUrl] = useState("");
+	const [dualLayout, setDualLayout] = useState("pip"); // "pip" | "split"
+	const [dualPos, setDualPos] = useState({ x: 24, y: 24 });
+		const SNAP_PROPS = [
+		{ id: "glasses", icon: "🕶️", label: "Cool Shades" },
+		{ id: "crown", icon: "👑", label: "Royal Crown" },
+		{ id: "hearts", icon: "🥰", label: "Heart Halo" },
+		{ id: "butterfly", icon: "🦋", label: "Butterfly" },
+		{ id: "bunny", icon: "🐰", label: "Bunny Ears" },
+		{ id: "party", icon: "🥳", label: "Party Vibe" },
+		{ id: "fire", icon: "🔥", label: "On Fire" },
+		{ id: "angel", icon: "😇", label: "Angel Ring" },
+	];
+	const [snapProp, setSnapProp] = useState(null);
+	const [propPos, setPropPos] = useState({ x: 50, y: 35 });
+	const [propSize, setPropSize] = useState(64);
+
+	const dualInputRef = useRef(null);
+
 
 	const [pos, setPos] = useState(DEFAULT_POS);
 	const [dragKey, setDragKey] = useState(null);
@@ -375,20 +424,49 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 		reader.readAsDataURL(file);
 		e.target.value = "";
 	};
+		const handleSelectDualPhoto = (e) => {
+		const file = e.target.files?.[0];
+		if (!file) return;
+		const reader = new FileReader();
+		reader.onload = () => {
+			const img = new window.Image();
+			img.src = reader.result;
+			img.onload = () => {
+				const canvas = document.createElement("canvas");
+				const scale = Math.min(1, 500 / img.width);
+				canvas.width = img.width * scale;
+				canvas.height = img.height * scale;
+				canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+				setDualPhotoUrl(canvas.toDataURL("image/jpeg", 0.7));
+			};
+		};
+		reader.readAsDataURL(file);
+		e.target.value = "";
+	};
 
-	const onDrag = (e) => {
+
+		const onDrag = (e) => {
 		if (!dragKey || !boxRef.current) return;
 		const r = boxRef.current.getBoundingClientRect();
 		const cx = e.touches ? e.touches[0].clientX : e.clientX;
 		const cy = e.touches ? e.touches[0].clientY : e.clientY;
+		const nx = Math.min(88, Math.max(12, Math.round(((cx - r.left) / r.width) * 100)));
+		const ny = Math.min(88, Math.max(12, Math.round(((cy - r.top) / r.height) * 100)));
+		if (dragKey === "dual") {
+			setDualPos({ x: nx, y: ny });
+			return;
+		}
+				if (dragKey === "prop") {
+			setPropPos({ x: nx, y: ny });
+			return;
+		}
+
 		setPos((p) => ({
 			...p,
-			[dragKey]: {
-				x: Math.min(88, Math.max(12, Math.round(((cx - r.left) / r.width) * 100))),
-				y: Math.min(88, Math.max(12, Math.round(((cy - r.top) / r.height) * 100))),
-			},
+			[dragKey]: { x: nx, y: ny },
 		}));
 	};
+
 
 	const startDraw = (e) => {
 		if (mode !== "draw" || !drawCanvasRef.current) return;
@@ -446,6 +524,14 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 				filterIdx,
 
 				drawingURL: drawingDataUrl,
+								dualPhotoURL: dualPhotoUrl,
+				dualLayout,
+				dualPos,
+								snapProp: snapProp || "",
+				propPos,
+				propSize,
+
+
 				 			songURL: selectedSong?.remoteUrl || selectedSong?.url || "",
  			songName: selectedSong?.name || "",
  			songArtist: selectedSong?.artist || "",
@@ -519,6 +605,10 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 		{ id: "effects", label: "Effects", icon: <BsStars size={17} /> },
 		{ id: "mention", label: "Mention", icon: <BsAt size={18} /> },
 		{ id: "draw", label: "Draw", icon: <BsBrush size={16} /> },
+				{ id: "dual", label: "Dual Pic", icon: <Text fontWeight='bold' fontSize='xs'>2📷</Text>, action: () => dualInputRef.current.click() },
+						{ id: "props", label: "Props", icon: <Text fontSize='md'>🕶️</Text> },
+
+
 		{ id: "save", label: "Save", icon: <BsDownload size={16} />, action: handleSaveImage },
 	];
 
@@ -527,6 +617,8 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 			<ModalOverlay bg={"blackAlpha.900"} />
 			<ModalContent bg={"#000"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.200"} borderRadius={"2xl"} overflow={"auto"} maxH={"95vh"}>
 				<input type='file' accept='audio/*' hidden ref={songInputRef} onChange={handleSelectSongFile} />
+								<input type='file' accept='image/*' hidden ref={dualInputRef} onChange={handleSelectDualPhoto} />
+
 				<ModalBody p={0} display={"flex"} flexDirection={"column"}>
 					<Box
 						ref={boxRef}
@@ -574,6 +666,45 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 						)}
 
 						<StoryMediaRenderer media={selectedMedia} effectObj={STORY_FILTERS[filterIdx]} maxH={"430px"} />
+												{dualPhotoUrl && dualLayout === "split" && (
+							<Box position={"absolute"} bottom={0} left={0} right={0} h={"50%"} borderTop={"2px solid white"} zIndex={4} overflow={"hidden"}>
+								<Image src={dualPhotoUrl} w={"100%"} h={"100%"} objectFit={"cover"} pointerEvents={"none"} />
+								<Flex position={"absolute"} top={2} right={2} gap={1}>
+									<Button size={"xs"} bg={"blackAlpha.800"} color={"white"} onClick={() => setDualLayout("pip")}>PiP</Button>
+									<Button size={"xs"} colorScheme='red' onClick={() => setDualPhotoUrl("")}>×</Button>
+								</Flex>
+							</Box>
+						)}
+
+						{dualPhotoUrl && dualLayout === "pip" && (
+							<Box
+								position={"absolute"}
+								left={`${dualPos.x}%`}
+								top={`${dualPos.y}%`}
+								transform={"translate(-50%, -50%)"}
+								w={"110px"}
+								h={"145px"}
+								borderRadius={"xl"}
+								border={"3px solid white"}
+								boxShadow={"0 6px 20px rgba(0,0,0,0.85)"}
+								overflow={"hidden"}
+								cursor={"grab"}
+								zIndex={9}
+								onMouseDown={() => setDragKey("dual")}
+								onTouchStart={() => setDragKey("dual")}
+							>
+								<Image src={dualPhotoUrl} w={"100%"} h={"100%"} objectFit={"cover"} pointerEvents={"none"} />
+								<Flex position={"absolute"} top={1} right={1} gap={1}>
+									<Box bg={"blackAlpha.800"} color={"white"} px={1.5} borderRadius={"md"} fontSize={"9px"} fontWeight={"bold"} cursor={"pointer"} onClick={(e) => { e.stopPropagation(); setDualLayout("split"); }}>
+										Split
+									</Box>
+									<Box bg={"red.500"} color={"white"} w={"16px"} h={"16px"} borderRadius={"full"} fontSize={"10px"} fontWeight={"bold"} display={"flex"} alignItems={"center"} justifyContent={"center"} cursor={"pointer"} onClick={(e) => { e.stopPropagation(); setDualPhotoUrl(""); }}>
+										×
+									</Box>
+								</Flex>
+							</Box>
+						)}
+
 
 
 						<canvas
@@ -823,7 +954,46 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 						</Box>
 					)}
 
-																									{mode === "music" && (
+												{snapProp && (
+							<Box
+								position={"absolute"}
+								left={`${propPos.x}%`}
+								top={`${propPos.y}%`}
+								transform={"translate(-50%, -50%)"}
+								fontSize={`${propSize}px`}
+								lineHeight={"1"}
+								cursor={"grab"}
+								zIndex={11}
+								userSelect={"none"}
+								onMouseDown={() => setDragKey("prop")}
+								onTouchStart={() => setDragKey("prop")}
+							>
+								{snapProp}
+								<Box
+									position={"absolute"}
+									top={"-6px"}
+									right={"-6px"}
+									bg={"red.500"}
+									color={"white"}
+									borderRadius={"full"}
+									w={"18px"}
+									h={"18px"}
+									fontSize={"11px"}
+									fontWeight={"bold"}
+									display={"flex"}
+									alignItems={"center"}
+									justifyContent={"center"}
+									cursor={"pointer"}
+									onClick={(e) => {
+										e.stopPropagation();
+										setSnapProp(null);
+									}}
+								>
+									×
+								</Box>
+							</Box>
+						)}
+																			{mode === "music" && (
 						<Box bg={"#121212"} p={3} borderTop={"1px solid"} borderColor={"whiteAlpha.200"}>
 							{!selectedSong ? (
 								<>
@@ -1017,6 +1187,35 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 							))}
 						</Flex>
 					)}
+										{mode === "props" && (
+						<Box bg={"#18181B"} p={3} borderTop={"1px solid"} borderColor={"whiteAlpha.200"}>
+							<Flex gap={2} overflowX={"auto"} pb={2}>
+								{SNAP_PROPS.map((p) => (
+									<Button
+										key={p.id}
+										size={"sm"}
+										borderRadius={"full"}
+										minW={"fit-content"}
+										colorScheme={snapProp === p.icon ? "pink" : "gray"}
+										onClick={() => setSnapProp(p.icon)}
+									>
+										{p.icon} {p.label}
+									</Button>
+								))}
+							</Flex>
+							{snapProp && (
+								<Flex align={"center"} gap={3} mt={1}>
+									<Text fontSize={"xs"} color={"gray.300"}>Size:</Text>
+									<Slider min={32} max={130} value={propSize} onChange={(v) => setPropSize(v)} flex={1}>
+										<SliderTrack bg='whiteAlpha.300'><SliderFilledTrack bg='pink.400' /></SliderTrack>
+										<SliderThumb boxSize={3.5} />
+									</Slider>
+									<Button size={"xs"} colorScheme='red' variant='ghost' onClick={() => setSnapProp(null)}>Remove</Button>
+								</Flex>
+							)}
+						</Box>
+					)}
+
 
 					{mode === "stickers" && (
 						<Box bg={"#18181B"} p={3} borderTop={"1px solid"} borderColor={"whiteAlpha.200"}>
@@ -1073,7 +1272,10 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 									<Box key={c} w={"20px"} h={"20px"} borderRadius={"full"} bg={c} cursor={"pointer"} border={drawColor === c ? "2px solid white" : "none"} onClick={() => setDrawColor(c)} />
 								))}
 							</Flex>
-							<Button size={"xs"} colorScheme='red' variant='ghost' onClick={() => { if (drawCanvasRef.current) drawCanvasRef.current.getContext("2d").clearRect(0, 0, 360, 470); setDrawingDataUrl(""); }}>
+							<Button size={"xs"} colorScheme='red' variant='ghost' onClick={() => { if (drawCanvasRef.current) drawCanvasRef.current.getContext("2d").clearRect(0, 0, 360, 470); setDrawingDataUrl("");setDualPhotoUrl(""); setDualLayout("pip");		setSnapProp(null);
+		setPropPos({ x: 50, y: 35 });
+		setPropSize(64);
+ }}>
 								Clear
 							</Button>
 						</Flex>

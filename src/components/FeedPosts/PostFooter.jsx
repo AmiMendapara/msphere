@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Box, Button, Flex, Input, InputGroup, InputRightElement, useDisclosure } from '@chakra-ui/react';
 import { Text } from '@chakra-ui/react';
 import { CommentLogo, NotificationsLogo, UnlikeLogo } from '../../assets/constants';
-import { BsBookmark, BsBookmarkFill } from 'react-icons/bs';
+import { BsBookmark, BsBookmarkFill, BsSend } from 'react-icons/bs';
 import usePostComment from '../../hooks/usePostComment';
 import useAuthStore from '../../store/authStore';
 import useLikePost from '../../hooks/useLikePost';
@@ -11,6 +11,7 @@ import { arrayRemove, arrayUnion, doc, updateDoc } from 'firebase/firestore';
 import { firestore } from '../../firebase/firebase';
 import { timeAgo } from '../../utils/timeAgo';
 import CommentsModal from "../Modals/CommentsModal";
+import ShareModal from "../Modals/ShareModal";
 
 const PostFooter = ({ post, isProfilePage, creatorProfile }) => {
     const { isCommenting, handlePostComment } = usePostComment();
@@ -21,6 +22,7 @@ const PostFooter = ({ post, isProfilePage, creatorProfile }) => {
     const commentRef = useRef(null);
     const { handleLikePost, isLiked, likes } = post ? useLikePost(post) : { handleLikePost: () => {}, isLiked: false, likes: 0 };
     const { isOpen, onOpen, onClose } = useDisclosure();
+    const { isOpen: isShareOpen, onOpen: onShareOpen, onClose: onShareClose } = useDisclosure();
 
     const savedPosts = Array.isArray(authUser?.savedPosts) ? authUser.savedPosts : [];
     const isSaved = post ? savedPosts.includes(post.id) : false;
@@ -50,6 +52,14 @@ const PostFooter = ({ post, isProfilePage, creatorProfile }) => {
         setComment('');
     };
 
+    const sharedPostData = post ? {
+        type: "post",
+        id: post.id,
+        ownerUsername: creatorProfile?.username || "user",
+        thumbnail: post.imageURLs?.[0] || post.imageURL || "",
+        caption: post.caption || "",
+    } : null;
+
     return (
         <Box mb={10} marginTop={"auto"}>
             <Flex alignItems={"center"} justifyContent={"space-between"} w={"full"} pt={0} mb={2} mt={4}>
@@ -60,6 +70,11 @@ const PostFooter = ({ post, isProfilePage, creatorProfile }) => {
                     <Box cursor={"pointer"} fontSize={18} onClick={() => commentRef.current?.focus()}>
                         <CommentLogo />
                     </Box>
+                    {authUser && post && (
+                        <Box cursor={"pointer"} fontSize={18} onClick={onShareOpen} title="Share to friend">
+                            <BsSend size={19} />
+                        </Box>
+                    )}
                 </Flex>
 
                 {authUser && post && (
@@ -105,6 +120,8 @@ const PostFooter = ({ post, isProfilePage, creatorProfile }) => {
                     </InputGroup>
                 </Flex>
             )}
+
+            <ShareModal isOpen={isShareOpen} onClose={onShareClose} sharedItem={sharedPostData} />
         </Box>
     );
 };

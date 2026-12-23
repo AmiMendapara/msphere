@@ -22,8 +22,9 @@ import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, onSnapshot
 import { firestore } from "../../firebase/firebase";
 import useAuthStore from "../../store/authStore";
 import useShowToast from "../../hooks/useShowToast";
-import { BsChatDots, BsHeart, BsHeartFill, BsPlusLg, BsSearch, BsSend, BsTrash, BsVolumeMute, BsVolumeUp } from "react-icons/bs";
+import { BsChatDots, BsHeart, BsHeartFill, BsMusicNoteBeamed, BsPlusLg, BsSearch, BsSend, BsTrash, BsVolumeMute, BsVolumeUp } from "react-icons/bs";
 import { timeAgo } from "../../utils/timeAgo";
+import ShareModal from "../../components/Modals/ShareModal";
 
 const YT_API_KEY = "AIzaSyA7Wnim5W1SK7D6lnrrcLsohHxsYPT9IhA";
 const CATEGORIES = ["Trending", "Dance", "Food", "Travel", "Nature", "Music", "Comedy"];
@@ -127,6 +128,7 @@ const compressReelVideo = (file) => {
 		video.onerror = () => reject(new Error("Could not process video"));
 	});
 };
+
 const ReelsPage = () => {
 	const authUser = useAuthStore((state) => state.user);
 	const showToast = useShowToast();
@@ -143,9 +145,15 @@ const ReelsPage = () => {
 	const [likedFeedIds, setLikedFeedIds] = useState({});
 	const [isMuted, setIsMuted] = useState(true);
 	const [searchQuery, setSearchQuery] = useState("");
+	const [heartBurstId, setHeartBurstId] = useState(null);
+	const [shareReelItem, setShareReelItem] = useState(null);
 
 	const [selectedVideo, setSelectedVideo] = useState(null);
 	const [caption, setCaption] = useState("");
+	const [songQuery, setSongQuery] = useState("");
+	const [songResults, setSongResults] = useState([]);
+	const [selectedSong, setSelectedSong] = useState(null);
+	const [isSearchingSong, setIsSearchingSong] = useState(false);
 	const [isCompressing, setIsCompressing] = useState(false);
 	const [isUploading, setIsUploading] = useState(false);
 
@@ -157,6 +165,8 @@ const ReelsPage = () => {
 	const scrollContainerRef = useRef(null);
 	const iframeRef = useRef(null);
 	const initialVideoIdRef = useRef(null);
+	const reelAudioRef = useRef(null);
+	const lastTapRef = useRef(0);
 
 	useEffect(() => {
 		const q = query(collection(firestore, "reels"), orderBy("createdAt", "desc"));
@@ -210,6 +220,20 @@ const ReelsPage = () => {
 
 	const allReels = activeCategory === "Trending" ? [...userReels, ...feedReels] : feedReels;
 
+	const handleSearchReelSongs = async () => {
+		if (!songQuery.trim()) return;
+		setIsSearchingSong(true);
+		try {
+			const baseUrl = ["https://itunes", "apple", "com/search"].join(".");
+			const res = await fetch(`${baseUrl}?term=${encodeURIComponent(songQuery)}&media=music&limit=5`);
+			const data = await res.json();
+			setSongResults(data.results || []);
+		} catch (e) {
+		} finally {
+			setIsSearchingSong(false);
+		}
+	};
+
 	const handleSelectVideo = async (e) => {
 		const file = e.target.files?.[0];
 		if (!file) return;
@@ -223,6 +247,9 @@ const ReelsPage = () => {
 				return;
 			}
 			setSelectedVideo(compressed);
+			setSelectedSong(null);
+			setSongQuery("");
+			setSongResults([]);
 			onUploadOpen();
 		} catch (err) {
 			showToast("Error", err.message, "error");
@@ -241,6 +268,8 @@ const ReelsPage = () => {
 				profilePicURL: authUser.profilePicURL || "",
 				videoURL: selectedVideo,
 				caption: caption.trim(),
+				songURL: selectedSong?.url || "",
+				songName: selectedSong?.name || "",
 				likes: [],
 				comments: [],
 				createdAt: Date.now(),
@@ -248,6 +277,7 @@ const ReelsPage = () => {
 			showToast("Success", "Reel published!", "success");
 			setSelectedVideo(null);
 			setCaption("");
+			setSelectedSong(null);
 			onUploadClose();
 		} catch (error) {
 			showToast("Error", error.message, "error");
@@ -256,14 +286,39 @@ const ReelsPage = () => {
 		}
 	};
 
-	const handleLikeReel = async (reel) => {
+	const handleLikeReel = async (reel, forceLike = false) => {
 		if (!reel.isUserReel) {
-			setLikedFeedIds((prev) => ({ ...prev, [reel.id]: !prev[reel.id] }));
+			setLikedFeedIds((prev) => ({ ...prev, [reel.id]: forceLike ? true : !prev[reel.id] }));
 			return;
 		}
 		const isLiked = Array.isArray(reel.likes) && reel.likes.includes(authUser.uid);
+		if (forceLike && isLiked) return;
 		await updateDoc(doc(firestore, "reels", reel.id), {
 			likes: isLiked ? arrayRemove(authUser.uid) : arrayUnion(authUser.uid),
+		});
+	};
+
+	const handleReelTap = (reel) => {
+		const now = Date.now();
+		if (now - lastTapRef.current < 300) {
+			setHeartBurstId(reel.id);
+			handleLikeReel(reel, true);
+			setTimeout(() => setHeartBurstId(null), 750);
+		} else {
+			setIsMuted((m) => !m);
+		}
+		lastTapRef.current = now;
+	};
+
+	const openShareReelModal = (reel) => {
+		setShareReelItem({
+			type: "reel",
+			id: reel.id,
+			videoId: reel.videoId || "",
+			isYouTube: Boolean(reel.isYouTube),
+			ownerUsername: reel.username || "creator",
+			thumbnail: reel.thumbnail || reel.profilePicURL || "",
+			caption: reel.caption || "Watch this Reel on MSphere!",
 		});
 	};
 
@@ -303,12 +358,24 @@ const ReelsPage = () => {
 		await deleteDoc(doc(firestore, "reels", reelId));
 		showToast("Deleted", "Reel removed", "info");
 	};
+
 	const activeReel = allReels.find((r) => r.id === activeReelId) || null;
 	const currentReel = allReels[activeIndex] || null;
 
 	if (currentReel?.isYouTube && !initialVideoIdRef.current) {
 		initialVideoIdRef.current = currentReel.videoId;
 	}
+
+	useEffect(() => {
+		const audio = reelAudioRef.current;
+		if (!audio) return;
+		if (currentReel?.isUserReel && currentReel?.songURL && !isMuted) {
+			audio.src = currentReel.songURL;
+			audio.play().catch(() => {});
+		} else {
+			audio.pause();
+		}
+	}, [currentReel?.id, currentReel?.songURL, isMuted]);
 
 	useEffect(() => {
 		if (!currentReel?.isYouTube || !iframeRef.current?.contentWindow) return;
@@ -329,6 +396,18 @@ const ReelsPage = () => {
 
 	return (
 		<Box w={"full"} h={"100vh"} bg={"black"} position={"relative"} overflow={"hidden"}>
+			<style>{`
+				@keyframes heartPop {
+					0% { transform: translate(-50%, -50%) scale(0.3); opacity: 0; }
+					45% { transform: translate(-50%, -50%) scale(1.25); opacity: 1; }
+					100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+				}
+				@keyframes spinDisc {
+					from { transform: rotate(0deg); }
+					to { transform: rotate(360deg); }
+				}
+			`}</style>
+			<audio ref={reelAudioRef} loop />
 			<input type='file' accept='video/*' hidden ref={videoInputRef} onChange={handleSelectVideo} />
 
 			{/* Top Search Bar + Category Pills + Sound + Create */}
@@ -384,7 +463,7 @@ const ReelsPage = () => {
 					<Text fontSize={"xs"}>Try searching another topic.</Text>
 				</Flex>
 			) : (
-								<Box
+				<Box
 					ref={scrollContainerRef}
 					h={"100vh"}
 					overflowY={"scroll"}
@@ -434,9 +513,8 @@ const ReelsPage = () => {
 									borderRadius={"xl"}
 									overflow={"hidden"}
 									border={"none"}
-									onClick={() => setIsMuted((m) => !m)}
+									onClick={() => handleReelTap(reel)}
 								>
-
 									{reel.isYouTube ? (
 										<Box w={"100%"} h={"100%"} bgImage={`url(${reel.thumbnail})`} bgSize={"cover"} bgPosition={"center"} opacity={isCurrent ? 0 : 1} />
 									) : (
@@ -445,12 +523,25 @@ const ReelsPage = () => {
 											autoPlay={isCurrent}
 											loop
 											playsInline
-											muted={isMuted}
+											muted={isMuted || Boolean(reel.songURL)}
 											style={{ width: "100%", height: "100%", objectFit: "cover", cursor: "pointer" }}
 										/>
 									)}
 
-									<VStack position={"absolute"} right={3} bottom={20} spacing={4} zIndex={5} onClick={(e) => e.stopPropagation()}>
+									{heartBurstId === reel.id && (
+										<Box
+											position={"absolute"}
+											left={"50%"}
+											top={"50%"}
+											zIndex={10}
+											pointerEvents={"none"}
+											style={{ animation: "heartPop 0.75s ease-out forwards" }}
+										>
+											<BsHeartFill size={92} color='#F56565' />
+										</Box>
+									)}
+
+									<VStack position={"absolute"} right={3} bottom={16} spacing={3.5} zIndex={5} onClick={(e) => e.stopPropagation()}>
 										<VStack spacing={0}>
 											<IconButton icon={isLiked ? <BsHeartFill color='#F56565' size={22} /> : <BsHeart size={22} />} variant='ghost' color='white' onClick={() => handleLikeReel(reel)} aria-label='Like' />
 											<Text fontSize={"xs"} fontWeight={"bold"}>{likeCount}</Text>
@@ -461,18 +552,39 @@ const ReelsPage = () => {
 											<Text fontSize={"xs"} fontWeight={"bold"}>{reel.comments?.length || 0}</Text>
 										</VStack>
 
+										<IconButton icon={<BsSend size={20} />} variant='ghost' color='white' onClick={() => openShareReelModal(reel)} aria-label='Share to DM' />
+
 										{reel.isUserReel && reel.userId === authUser?.uid && (
 											<IconButton icon={<BsTrash size={18} />} variant='ghost' color='red.400' onClick={() => handleDeleteReel(reel.id)} aria-label='Delete reel' />
 										)}
+
+										<Flex
+											w={"34px"}
+											h={"34px"}
+											borderRadius={"full"}
+											bgGradient='linear(to-tr, gray.800, gray.600)'
+											border={"2px solid white"}
+											align={"center"}
+											justify={"center"}
+											style={{ animation: isCurrent ? "spinDisc 4s linear infinite" : "none" }}
+										>
+											<BsMusicNoteBeamed size={14} color='white' />
+										</Flex>
 									</VStack>
 
-									<Box position={"absolute"} bottom={4} left={0} right={12} p={4} bgGradient='linear(to-t, blackAlpha.900, transparent)' pointerEvents={"none"} zIndex={4}>
+									<Box position={"absolute"} bottom={3} left={0} right={12} p={4} bgGradient='linear(to-t, blackAlpha.900, transparent)' pointerEvents={"none"} zIndex={4}>
 										<Flex align={"center"} gap={2} mb={1}>
 											<Avatar src={reel.profilePicURL} size={"sm"} name={reel.username} />
 											<Text fontWeight={"bold"} fontSize={"sm"}>{reel.username}</Text>
 											<Text fontSize={"xs"} color={"gray.400"}>• {timeAgo(reel.createdAt)}</Text>
 										</Flex>
 										{reel.caption && <Text fontSize={"xs"} noOfLines={2}>{reel.caption}</Text>}
+										{reel.songName && (
+											<Flex align={"center"} gap={1.5} mt={1.5} bg={"blackAlpha.600"} px={2.5} py={0.5} borderRadius={"full"} w={"fit-content"} maxW={"220px"}>
+												<BsMusicNoteBeamed size={11} color='#63B3ED' />
+												<Text fontSize={"10px"} color={"blue.200"} noOfLines={1}>{reel.songName}</Text>
+											</Flex>
+										)}
 									</Box>
 								</Box>
 							</Flex>
@@ -481,14 +593,43 @@ const ReelsPage = () => {
 				</Box>
 			)}
 
+			<ShareModal isOpen={!!shareReelItem} onClose={() => setShareReelItem(null)} sharedItem={shareReelItem} />
+
 			<Modal isOpen={isUploadOpen} onClose={onUploadClose} isCentered>
 				<ModalOverlay />
 				<ModalContent bg={"gray.900"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.300"}>
 					<ModalHeader>New Reel</ModalHeader>
 					<ModalCloseButton />
 					<ModalBody>
-						{selectedVideo && <video src={selectedVideo} controls autoPlay style={{ maxHeight: "340px", margin: "0 auto 12px", borderRadius: "8px" }} />}
-						<Input placeholder='Write a caption...' value={caption} onChange={(e) => setCaption(e.target.value)} bg={"whiteAlpha.100"} border={"none"} />
+						{selectedVideo && <video src={selectedVideo} controls autoPlay style={{ maxHeight: "300px", margin: "0 auto 12px", borderRadius: "8px" }} />}
+						<Input placeholder='Write a caption...' value={caption} onChange={(e) => setCaption(e.target.value)} bg={"whiteAlpha.100"} border={"none"} mb={3} />
+
+						<Box p={2.5} bg={"whiteAlpha.100"} borderRadius={"md"}>
+							<Flex align={"center"} justify={"space-between"} mb={1.5}>
+								<Flex align={"center"} gap={1.5} color={"blue.300"} fontSize={"xs"} fontWeight={"bold"}>
+									<BsMusicNoteBeamed />
+									<Text noOfLines={1}>{selectedSong ? selectedSong.name : "Add Background Music"}</Text>
+								</Flex>
+								{selectedSong && <Button size={"xs"} colorScheme='red' variant='ghost' onClick={() => setSelectedSong(null)}>Remove</Button>}
+							</Flex>
+							{!selectedSong && (
+								<>
+									<Flex gap={2}>
+										<Input size={"xs"} placeholder='Search song for reel...' value={songQuery} onChange={(e) => setSongQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleSearchReelSongs()} bg={"blackAlpha.500"} border={"none"} />
+										<Button size={"xs"} colorScheme='blue' onClick={handleSearchReelSongs} isLoading={isSearchingSong}>Search</Button>
+									</Flex>
+									{songResults.length > 0 && (
+										<VStack align={"stretch"} spacing={1} mt={2} maxH={"90px"} overflowY={"auto"}>
+											{songResults.map((t) => (
+												<Flex key={t.trackId} p={1.5} bg={"blackAlpha.600"} borderRadius={"md"} cursor={"pointer"} align={"center"} gap={2} onClick={() => { setSelectedSong({ url: t.previewUrl, name: `${t.trackName} - ${t.artistName}` }); setSongResults([]); }}>
+													<Text fontSize={"xs"} noOfLines={1}>{t.trackName} - {t.artistName}</Text>
+												</Flex>
+											))}
+										</VStack>
+									)}
+								</>
+							)}
+						</Box>
 					</ModalBody>
 					<ModalFooter gap={2}>
 						<Button variant='ghost' onClick={onUploadClose}>Cancel</Button>

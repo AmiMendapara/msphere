@@ -91,6 +91,9 @@ const compressStoryVideo = (file) => {
 		video.onerror = () => reject(new Error("Could not process video"));
 	});
 };
+
+const QUICK_REACTIONS = ["😍", "🔥", "😂", "👏", "😢", "❤️"];
+
 const StoriesBar = () => {
 	const authUser = useAuthStore((state) => state.user);
 	const showToast = useShowToast();
@@ -107,10 +110,10 @@ const StoriesBar = () => {
 	const [questionAnswer, setQuestionAnswer] = useState("");
 	const [, setClockTick] = useState(0);
 	const [viewerSongSec, setViewerSongSec] = useState(0);
-		const [viewersList, setViewersList] = useState([]);
+	const [viewersList, setViewersList] = useState([]);
 	const [showViewers, setShowViewers] = useState(false);
-		const [isMuted, setIsMuted] = useState(false);
-
+	const [isMuted, setIsMuted] = useState(false);
+	const [floatingEmoji, setFloatingEmoji] = useState(null);
 
 	const handleOpenViewers = async () => {
 		if (!activeStory?.views?.length) {
@@ -130,10 +133,52 @@ const StoriesBar = () => {
 		}
 	};
 
-
 	const { isOpen: isAddOpen, onOpen: onAddOpen, onClose: onAddClose } = useDisclosure();
 	const fileInputRef = useRef(null);
 	const viewerAudioRef = useRef(null);
+
+	const [isCameraOpen, setIsCameraOpen] = useState(false);
+	const [camFilterIdx, setCamFilterIdx] = useState(0);
+	const liveVideoRef = useRef(null);
+	const camStreamRef = useRef(null);
+
+	const openLiveCamera = async () => {
+		try {
+			const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+			camStreamRef.current = stream;
+			setIsCameraOpen(true);
+			setTimeout(() => {
+				if (liveVideoRef.current) liveVideoRef.current.srcObject = stream;
+			}, 150);
+		} catch (e) {
+			showToast("Camera Error", "Please allow camera permission in browser.", "error");
+		}
+	};
+
+	const closeLiveCamera = () => {
+		if (camStreamRef.current) {
+			camStreamRef.current.getTracks().forEach((t) => t.stop());
+			camStreamRef.current = null;
+		}
+		setIsCameraOpen(false);
+	};
+
+	const captureLiveSnap = async () => {
+		const video = liveVideoRef.current;
+		if (!video) return;
+		const canvas = document.createElement("canvas");
+		canvas.width = video.videoWidth || 720;
+		canvas.height = video.videoHeight || 1280;
+		const ctx = canvas.getContext("2d");
+		ctx.filter = STORY_FILTERS[camFilterIdx]?.css || "none";
+		ctx.translate(canvas.width, 0);
+		ctx.scale(-1, 1);
+		ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+		const snapDataUrl = await compressStoryImage(canvas.toDataURL("image/jpeg", 0.8), 720);
+		closeLiveCamera();
+		setSelectedMedia({ url: snapDataUrl, type: "image" });
+		onAddOpen();
+	};
 
 	useEffect(() => {
 		const timer = setInterval(() => setClockTick((t) => t + 1), 1000);
@@ -171,13 +216,13 @@ const StoriesBar = () => {
 	const activeGroup = activeGroupIdx !== null ? groupedStories[activeGroupIdx] : null;
 	const activeStory = activeGroup ? activeGroup.stories[activeStoryIdx] : null;
 
-			useEffect(() => {
+	useEffect(() => {
 		if (!activeStory?.songURL) return;
 		const start = activeStory.songStartSec || 0;
 		const clipLen = activeStory.songClipLen || 15;
 		setViewerSongSec(start);
 
-				const audio = viewerAudioRef.current;
+		const audio = viewerAudioRef.current;
 		if (audio) {
 			audio.currentTime = start;
 			audio.muted = isMuted;
@@ -187,7 +232,6 @@ const StoriesBar = () => {
 				audio.play().catch(() => {});
 			});
 		}
-
 
 		const ticker = setInterval(() => {
 			setViewerSongSec((prev) => {
@@ -206,7 +250,6 @@ const StoriesBar = () => {
 		return () => clearInterval(ticker);
 	}, [activeStory?.id]);
 
-
 	useEffect(() => {
 		if (!activeStory || !authUser) return;
 		setProgress(0);
@@ -217,7 +260,7 @@ const StoriesBar = () => {
 		const step = activeStory.mediaType === "video" || activeStory.songURL ? 0.67 : 2;
 		const timer = setInterval(() => {
 			setProgress((prev) => {
-				if (prev >= 100) { handleNextStory();setShowViewers(false); return 0; }
+				if (prev >= 100) { handleNextStory(); setShowViewers(false); return 0; }
 				return prev + step;
 			});
 		}, 100);
@@ -320,6 +363,45 @@ const StoriesBar = () => {
 		} catch (e) { console.error(e); }
 	};
 
+	const handleQuickReaction = async (emoji) => {
+		if (!activeStory || !authUser || isReplying) return;
+		setFloatingEmoji(emoji);
+		setTimeout(() => setFloatingEmoji(null), 1100);
+		setIsReplying(true);
+		const convId = authUser.uid < activeStory.userId ? `${authUser.uid}_${activeStory.userId}` : `${activeStory.userId}_${authUser.uid}`;
+		try {
+			await setDoc(doc(firestore, "conversations", convId), {
+				participants: [authUser.uid, activeStory.userId],
+				lastMessage: `Reacted ${emoji} to story`,
+				updatedAt: Date.now(),
+				unreadBy: arrayUnion(activeStory.userId),
+			}, { merge: true });
+			await addDoc(collection(firestore, "conversations", convId, "messages"), {
+				senderId: authUser.uid,
+				text: `Reacted ${emoji} to your story`,
+				attachment: activeStory.mediaType === "image" ? { type: "image", url: activeStory.imageURL, name: "Story" } : null,
+				createdAt: Date.now(),
+				seen: false,
+			});
+			await updateDoc(doc(firestore, "users", activeStory.userId), {
+				notifications: arrayUnion({
+					id: `storyreact_${activeStory.id}_${authUser.uid}_${Date.now()}`,
+					type: "comment",
+					fromUid: authUser.uid,
+					fromUsername: authUser.username,
+					fromProfilePic: authUser.profilePicURL || "",
+					postImage: activeStory.mediaType === "image" ? activeStory.imageURL : "",
+					commentText: `reacted ${emoji} to your story`,
+					createdAt: Date.now(),
+				}),
+			});
+		} catch (error) {
+			showToast("Error", error.message, "error");
+		} finally {
+			setIsReplying(false);
+		}
+	};
+
 	const handleSendStoryReply = async (e, customPrefix = "") => {
 		e.preventDefault();
 		const raw = customPrefix ? questionAnswer : replyText;
@@ -354,7 +436,8 @@ const StoriesBar = () => {
 		try { await deleteDoc(doc(firestore, "stories", storyId)); showToast("Deleted", "Story removed", "info"); setActiveGroupIdx(null); }
 		catch (error) { showToast("Error", error.message, "error"); }
 	};
-		const handleAddToHighlight = async (story) => {
+
+	const handleAddToHighlight = async (story) => {
 		if (!story || !authUser) return;
 		const hlTitle = window.prompt("Enter Highlight Name (e.g. Travel ✈️, Me ✨):", "Highlights ✨");
 		if (!hlTitle || !hlTitle.trim()) return;
@@ -405,26 +488,32 @@ const StoriesBar = () => {
 					<Text fontSize={"11px"} color={"gray.300"} noOfLines={1}>{isCompressing ? "Loading..." : "Add Story"}</Text>
 				</VStack>
 
+				<VStack spacing={1} cursor={"pointer"} minW={"68px"} onClick={openLiveCamera}>
+					<Flex w={"48px"} h={"48px"} borderRadius={"full"} bgGradient='linear(to-tr, pink.500, orange.400)' align={"center"} justify={"center"} fontSize={"20px"}>
+						📸
+					</Flex>
+					<Text fontSize={"11px"} color={"gray.300"} noOfLines={1}>Live Snap</Text>
+				</VStack>
+
 				{groupedStories.map((group, idx) => (
 					<VStack
-	key={group.userId}
-	spacing={1}
-	cursor={"pointer"}
-	minW={"68px"}
-	onClick={() => {
-		setIsMuted(false);
-		const firstSong = group.stories?.[0]?.songURL;
-		if (firstSong) {
-			const unlock = new window.Audio(firstSong);
-			unlock.volume = 0;
-			unlock.play().then(() => unlock.pause()).catch(() => {});
-		}
-		setActiveGroupIdx(idx);
-		setActiveStoryIdx(0);
-		setShowViewers(false);
-	}}
->
-
+						key={group.userId}
+						spacing={1}
+						cursor={"pointer"}
+						minW={"68px"}
+						onClick={() => {
+							setIsMuted(false);
+							const firstSong = group.stories?.[0]?.songURL;
+							if (firstSong) {
+								const unlock = new window.Audio(firstSong);
+								unlock.volume = 0;
+								unlock.play().then(() => unlock.pause()).catch(() => {});
+							}
+							setActiveGroupIdx(idx);
+							setActiveStoryIdx(0);
+							setShowViewers(false);
+						}}
+					>
 						<Box p={"2px"} borderRadius={"full"} bgGradient='linear(to-tr, cyan.400, purple.500, pink.500)'>
 							<Box p={"2px"} bg={"black"} borderRadius={"full"}><Avatar src={group.profilePicURL} size={"md"} /></Box>
 						</Box>
@@ -439,7 +528,7 @@ const StoriesBar = () => {
 				<ModalOverlay bg={"blackAlpha.900"} />
 				<ModalContent bg={"black"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.300"} overflow={"hidden"}>
 					{activeStory && (
-						<Box position={"relative"} h={"620px"} display={"flex"} flexDirection={"column"} justifyContent={"space-between"}>
+						<Box position={"relative"} h={"640px"} display={"flex"} flexDirection={"column"} justifyContent={"space-between"}>
 							{activeStory.songURL && <audio ref={viewerAudioRef} src={activeStory.songURL} autoPlay loop />}
 
 							<Flex gap={1} p={2} zIndex={2}>
@@ -457,7 +546,8 @@ const StoriesBar = () => {
 								<Flex align={"center"} gap={1}>
 									{activeStory.userId === authUser?.uid && (
 										<IconButton icon={<BsTrash />} size={"sm"} variant='ghost' color='red.400' aria-label='Delete story' onClick={() => handleDeleteStory(activeStory.id)} />
-									)}									{activeStory.songURL && (
+									)}
+									{activeStory.songURL && (
 										<IconButton
 											icon={isMuted ? <BsVolumeMute size={18} /> : <BsVolumeUp size={18} />}
 											size={"sm"}
@@ -474,7 +564,6 @@ const StoriesBar = () => {
 											}}
 										/>
 									)}
-
 									<ModalCloseButton position={"static"} />
 								</Flex>
 							</Flex>
@@ -482,9 +571,29 @@ const StoriesBar = () => {
 							<Flex flex={1} align={"center"} justify={"center"} position={"relative"} overflow={"hidden"}>
 								<StoryMediaRenderer media={{ url: activeStory.imageURL, type: activeStory.mediaType }} effectObj={STORY_FILTERS[activeStory.filterIdx || 0]} maxH={"430px"} />
 
+								{floatingEmoji && (
+									<>
+										<style>{`@keyframes emojiBurst { 0% { transform: translate(-50%, 0) scale(0.5); opacity: 1; } 60% { transform: translate(-50%, -90px) scale(1.4); opacity: 1; } 100% { transform: translate(-50%, -150px) scale(1); opacity: 0; } }`}</style>
+										<Text position={"absolute"} left={"50%"} bottom={"20px"} fontSize={"54px"} zIndex={12} pointerEvents={"none"} style={{ animation: "emojiBurst 1s ease-out forwards" }}>
+											{floatingEmoji}
+										</Text>
+									</>
+								)}
+
+								{activeStory.dualPhotoURL && activeStory.dualLayout === "split" && (
+									<Box position={"absolute"} bottom={0} left={0} right={0} h={"50%"} borderTop={"2px solid white"} zIndex={2} overflow={"hidden"}>
+										<Image src={activeStory.dualPhotoURL} w={"100%"} h={"100%"} objectFit={"cover"} pointerEvents={"none"} />
+									</Box>
+								)}
+								{activeStory.dualPhotoURL && activeStory.dualLayout !== "split" && (
+									<Box position={"absolute"} left={`${activeStory.dualPos?.x ?? 24}%`} top={`${activeStory.dualPos?.y ?? 24}%`} transform={"translate(-50%, -50%)"} w={"110px"} h={"145px"} borderRadius={"xl"} border={"3px solid white"} boxShadow={"0 6px 20px rgba(0,0,0,0.85)"} overflow={"hidden"} zIndex={2} pointerEvents={"none"}>
+										<Image src={activeStory.dualPhotoURL} w={"100%"} h={"100%"} objectFit={"cover"} />
+									</Box>
+								)}
+
 								{activeStory.drawingURL && <Image src={activeStory.drawingURL} position={"absolute"} inset={0} w={"100%"} h={"100%"} pointerEvents={"none"} zIndex={2} />}
 
-																{activeStory.songName && activeStory.musicStyle !== 0 && activeStory.showMusicBadge !== false && (
+								{activeStory.songName && activeStory.musicStyle !== 0 && activeStory.showMusicBadge !== false && (
 									<Box position={"absolute"} left={`${vPos.music?.x ?? 46}%`} top={`${vPos.music?.y ?? 26}%`} transform={"translate(-50%, -50%)"} zIndex={3} color={activeStory.musicColor || "#FFFFFF"}>
 										{activeStory.musicStyle === 1 && (
 											<Text fontSize={"lg"} fontWeight={"900"} textAlign={"center"} textShadow={"0 2px 10px rgba(0,0,0,0.9)"} px={4}>
@@ -536,8 +645,13 @@ const StoriesBar = () => {
 									</Box>
 								)}
 
-
 								{activeStory.gifURL && <Image src={activeStory.gifURL} position={"absolute"} left={`${vPos.sticker?.x ?? 75}%`} top={`${vPos.sticker?.y ?? 24}%`} transform={"translate(-50%, -50%)"} w={"80px"} h={"80px"} objectFit={"contain"} pointerEvents={"none"} zIndex={3} />}
+								{activeStory.snapProp && (
+									<Text position={"absolute"} left={`${activeStory.propPos?.x ?? 50}%`} top={`${activeStory.propPos?.y ?? 35}%`} transform={"translate(-50%, -50%)"} fontSize={`${activeStory.propSize || 64}px`} lineHeight={"1"} pointerEvents={"none"} zIndex={3}>
+										{activeStory.snapProp}
+									</Text>
+								)}
+
 								{activeStory.mentionUsername && <Badge position={"absolute"} left={`${vPos.mention?.x ?? 26}%`} top={`${vPos.mention?.y ?? 22}%`} transform={"translate(-50%, -50%)"} colorScheme='pink' px={2.5} py={1} borderRadius={"full"} fontSize={"xs"} zIndex={3}>@{activeStory.mentionUsername}</Badge>}
 								{activeStory.hashtag && <Badge position={"absolute"} left={`${vPos.hashtag?.x ?? 26}%`} top={`${vPos.hashtag?.y ?? 32}%`} transform={"translate(-50%, -50%)"} colorScheme='purple' px={2.5} py={1} borderRadius={"md"} fontSize={"xs"} zIndex={3}>#{activeStory.hashtag}</Badge>}
 
@@ -570,8 +684,7 @@ const StoriesBar = () => {
 									</Box>
 								)}
 
-								
-														{activeStory.caption && (
+								{activeStory.caption && (
 									<>
 										<style>{`
 											@keyframes vTxtPop { 0%, 100% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.18); } }
@@ -610,8 +723,7 @@ const StoriesBar = () => {
 									</>
 								)}
 
-
-																{showViewers && (activeStory.userId === authUser?.uid || activeStory.username === authUser?.username) && (
+								{showViewers && (activeStory.userId === authUser?.uid || activeStory.username === authUser?.username) && (
 									<Box position={"absolute"} bottom={"52px"} left={3} right={3} bg={"gray.900"} border={"1px solid"} borderColor={"whiteAlpha.300"} borderRadius={"xl"} p={3} maxH={"180px"} overflowY={"auto"} zIndex={10}>
 										<Flex justify={"space-between"} align={"center"} mb={2}>
 											<Text fontSize={"xs"} fontWeight={"bold"} color={"blue.300"}>👁️ Viewed by ({activeStory.views?.length || 0})</Text>
@@ -661,15 +773,75 @@ const StoriesBar = () => {
 										</Button>
 									</Flex>
 								) : (
-									<Flex as='form' onSubmit={(e) => handleSendStoryReply(e)} gap={2} align={"center"}>
-										<Input placeholder={`Reply to ${activeGroup.username}...`} value={replyText} onChange={(e) => setReplyText(e.target.value)} size={"sm"} borderRadius={"full"} bg={"whiteAlpha.200"} border={"none"} />
-										<IconButton icon={isStoryLiked ? <BsHeartFill color='#F56565' size={18} /> : <BsHeart size={18} />} onClick={handleLikeStory} variant='ghost' aria-label='Like story' />
-										<IconButton type='submit' icon={<BsSend />} size={"sm"} colorScheme='blue' borderRadius={"full"} isLoading={isReplying} aria-label='Send reply' />
-									</Flex>
+									<VStack spacing={2} w={"full"}>
+										<Flex justify={"space-around"} w={"full"} px={2}>
+											{QUICK_REACTIONS.map((emoji) => (
+												<Text
+													key={emoji}
+													fontSize={"22px"}
+													cursor={"pointer"}
+													transition={"transform 0.15s"}
+													_hover={{ transform: "scale(1.3)" }}
+													onClick={() => handleQuickReaction(emoji)}
+												>
+													{emoji}
+												</Text>
+											))}
+										</Flex>
+										<Flex as='form' onSubmit={(e) => handleSendStoryReply(e)} gap={2} align={"center"} w={"full"}>
+											<Input placeholder={`Reply to ${activeGroup.username}...`} value={replyText} onChange={(e) => setReplyText(e.target.value)} size={"sm"} borderRadius={"full"} bg={"whiteAlpha.200"} border={"none"} />
+											<IconButton icon={isStoryLiked ? <BsHeartFill color='#F56565' size={18} /> : <BsHeart size={18} />} onClick={handleLikeStory} variant='ghost' aria-label='Like story' />
+											<IconButton type='submit' icon={<BsSend />} size={"sm"} colorScheme='blue' borderRadius={"full"} isLoading={isReplying} aria-label='Send reply' />
+										</Flex>
+									</VStack>
 								)}
 							</Box>
 						</Box>
 					)}
+				</ModalContent>
+			</Modal>
+
+			<Modal isOpen={isCameraOpen} onClose={closeLiveCamera} isCentered size={"md"}>
+				<ModalOverlay bg={"blackAlpha.900"} />
+				<ModalContent bg={"black"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.300"} borderRadius={"2xl"} overflow={"hidden"}>
+					<Box position={"relative"} h={"540px"} bg={"black"}>
+						<video
+							ref={liveVideoRef}
+							autoPlay
+							playsInline
+							muted
+							style={{
+								width: "100%",
+								height: "100%",
+								objectFit: "cover",
+								transform: "scaleX(-1)",
+								filter: STORY_FILTERS[camFilterIdx]?.css || "none",
+							}}
+						/>
+						<IconButton icon={<BsChevronLeft />} position={"absolute"} top={3} left={3} borderRadius={"full"} bg={"blackAlpha.700"} onClick={closeLiveCamera} aria-label='Close Camera' />
+
+						<Box position={"absolute"} bottom={4} left={0} right={0}>
+							<Flex gap={2} overflowX={"auto"} px={3} mb={4}>
+								{STORY_FILTERS.slice(0, 10).map((f, idx) => (
+									<Button key={f.name} size={"xs"} borderRadius={"full"} minW={"fit-content"} colorScheme={camFilterIdx === idx ? "pink" : "blackAlpha"} onClick={() => setCamFilterIdx(idx)}>
+										{f.name}
+									</Button>
+								))}
+							</Flex>
+							<Flex justify={"center"}>
+								<Box
+									w={"64px"}
+									h={"64px"}
+									borderRadius={"full"}
+									border={"4px solid white"}
+									bg={"whiteAlpha.400"}
+									cursor={"pointer"}
+									_active={{ transform: "scale(0.9)" }}
+									onClick={captureLiveSnap}
+								/>
+							</Flex>
+						</Box>
+					</Box>
 				</ModalContent>
 			</Modal>
 		</>
