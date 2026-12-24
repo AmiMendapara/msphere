@@ -4,6 +4,9 @@ import {
 	Box,
 	Button,
 	Flex,
+	FormControl,
+	FormLabel,
+	IconButton,
 	Input,
 	InputGroup,
 	InputRightElement,
@@ -16,10 +19,9 @@ import {
 	ModalOverlay,
 	Text,
 	useDisclosure,
-	VStack,
 } from "@chakra-ui/react";
 import { useState } from "react";
-import { ViewIcon, ViewOffIcon } from "@chakra-ui/icons";
+import { AiOutlineEye, AiOutlineEyeInvisible } from "react-icons/ai";
 import useLogin from "../../hooks/useLogin";
 import useShowToast from "../../hooks/useShowToast";
 
@@ -39,26 +41,26 @@ const Login = () => {
 	const [showNewPassword, setShowNewPassword] = useState(false);
 	const [isResetting, setIsResetting] = useState(false);
 
-	const handleOpenResetModal = () => {
+	const handleOpenReset = () => {
 		setResetEmail(inputs.email || "");
 		setResetUsername("");
 		setNewPassword("");
 		onOpen();
 	};
 
-	const handleDirectPasswordReset = async () => {
+	const handleDirectReset = async () => {
 		if (!resetEmail.trim() || !resetUsername.trim() || !newPassword) {
-			showToast("Error", "Please enter email, username, and new password", "error");
+			showToast("Error", "Please fill in email, username, and new password.", "error");
 			return;
 		}
 		if (newPassword.length < 6) {
-			showToast("Error", "New password must be at least 6 characters", "error");
+			showToast("Error", "New password must be at least 6 characters.", "error");
 			return;
 		}
 
 		setIsResetting(true);
 		try {
-			const response = await fetch("/api/reset-password", {
+			const res = await fetch("/api/reset-password", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
@@ -68,16 +70,23 @@ const Login = () => {
 				}),
 			});
 
-			const data = await response.json();
-			if (!response.ok) {
-				throw new Error(data.error || "Failed to update password");
+			const rawText = await res.text();
+			let data = {};
+			try {
+				data = JSON.parse(rawText);
+			} catch {
+				throw new Error(rawText.slice(0, 140) || "Server returned an invalid response.");
 			}
 
-			showToast("Success", "Password updated! You can now log in with your new password.", "success");
-			setInputs({ email: resetEmail.trim(), password: newPassword });
+			if (!res.ok) {
+				throw new Error(data.error || "Could not update password.");
+			}
+
+			showToast("Success", data.message || "Password updated successfully!", "success");
+			setInputs((prev) => ({ ...prev, email: resetEmail.trim(), password: "" }));
 			onClose();
 		} catch (err) {
-			showToast("Error", err.message, "error");
+			showToast("Error", err.message || "Failed to reset password.", "error");
 		} finally {
 			setIsResetting(false);
 		}
@@ -100,12 +109,18 @@ const Login = () => {
 					type={showPassword ? "text" : "password"}
 					value={inputs.password}
 					onChange={(e) => setInputs({ ...inputs, password: e.target.value })}
-					onKeyDown={(e) => e.key === "Enter" && login(inputs)}
+					onKeyDown={(e) => {
+						if (e.key === "Enter") login(inputs);
+					}}
 				/>
-				<InputRightElement h={"full"}>
-					<Button variant={"ghost"} size={"sm"} onClick={() => setShowPassword(!showPassword)}>
-						{showPassword ? <ViewIcon /> : <ViewOffIcon />}
-					</Button>
+				<InputRightElement>
+					<IconButton
+						variant={"ghost"}
+						size={"xs"}
+						aria-label={showPassword ? "Hide password" : "Show password"}
+						icon={showPassword ? <AiOutlineEyeInvisible size={16} /> : <AiOutlineEye size={16} />}
+						onClick={() => setShowPassword(!showPassword)}
+					/>
 				</InputRightElement>
 			</InputGroup>
 
@@ -115,7 +130,7 @@ const Login = () => {
 					color={"blue.400"}
 					cursor={"pointer"}
 					_hover={{ textDecoration: "underline" }}
-					onClick={handleOpenResetModal}
+					onClick={handleOpenReset}
 				>
 					Forgot password?
 				</Text>
@@ -145,58 +160,57 @@ const Login = () => {
 					<ModalHeader fontSize={"md"}>Reset Password</ModalHeader>
 					<ModalCloseButton />
 					<ModalBody>
-						<VStack spacing={3} align={"stretch"}>
-							<Text fontSize={"xs"} color={"gray.400"}>
-								Verify your account email and username to set a new password immediately.
-							</Text>
-							<Box>
-								<Text fontSize={"xs"} mb={1} color={"gray.300"}>Account Email</Text>
+						<Text fontSize={"xs"} color={"gray.400"} mb={4}>
+							Verify your account email and username to set a new password immediately.
+						</Text>
+						<FormControl mb={3}>
+							<FormLabel fontSize={"xs"} color={"gray.300"}>Account Email</FormLabel>
+							<Input
+								placeholder='e.g. a@gmail.com'
+								type='email'
+								size={"sm"}
+								value={resetEmail}
+								onChange={(e) => setResetEmail(e.target.value)}
+							/>
+						</FormControl>
+						<FormControl mb={3}>
+							<FormLabel fontSize={"xs"} color={"gray.300"}>Username</FormLabel>
+							<Input
+								placeholder='Enter your exact username'
+								size={"sm"}
+								value={resetUsername}
+								onChange={(e) => setResetUsername(e.target.value)}
+							/>
+						</FormControl>
+						<FormControl>
+							<FormLabel fontSize={"xs"} color={"gray.300"}>New Password</FormLabel>
+							<InputGroup size={"sm"}>
 								<Input
-									placeholder='e.g. a@gmail.com'
-									size={"sm"}
-									type='email'
-									value={resetEmail}
-									onChange={(e) => setResetEmail(e.target.value)}
+									placeholder='At least 6 characters'
+									type={showNewPassword ? "text" : "password"}
+									value={newPassword}
+									onChange={(e) => setNewPassword(e.target.value)}
+									onKeyDown={(e) => {
+										if (e.key === "Enter") handleDirectReset();
+									}}
 								/>
-							</Box>
-							<Box>
-								<Text fontSize={"xs"} mb={1} color={"gray.300"}>Username</Text>
-								<Input
-									placeholder='Enter your exact username'
-									size={"sm"}
-									value={resetUsername}
-									onChange={(e) => setResetUsername(e.target.value)}
-								/>
-							</Box>
-							<Box>
-								<Text fontSize={"xs"} mb={1} color={"gray.300"}>New Password</Text>
-								<InputGroup size={"sm"}>
-									<Input
-										placeholder='Min 6 characters'
-										type={showNewPassword ? "text" : "password"}
-										value={newPassword}
-										onChange={(e) => setNewPassword(e.target.value)}
-										onKeyDown={(e) => e.key === "Enter" && handleDirectPasswordReset()}
+								<InputRightElement>
+									<IconButton
+										variant={"ghost"}
+										size={"xs"}
+										aria-label={showNewPassword ? "Hide password" : "Show password"}
+										icon={showNewPassword ? <AiOutlineEyeInvisible size={16} /> : <AiOutlineEye size={16} />}
+										onClick={() => setShowNewPassword(!showNewPassword)}
 									/>
-									<InputRightElement h={"full"}>
-										<Button variant={"ghost"} size={"xs"} onClick={() => setShowNewPassword(!showNewPassword)}>
-											{showNewPassword ? <ViewIcon /> : <ViewOffIcon />}
-										</Button>
-									</InputRightElement>
-								</InputGroup>
-							</Box>
-						</VStack>
+								</InputRightElement>
+							</InputGroup>
+						</FormControl>
 					</ModalBody>
-					<ModalFooter>
-						<Button size={"sm"} variant='ghost' mr={2} onClick={onClose}>
+					<ModalFooter gap={2}>
+						<Button size={"sm"} variant={"ghost"} onClick={onClose}>
 							Cancel
 						</Button>
-						<Button
-							size={"sm"}
-							colorScheme='blue'
-							isLoading={isResetting}
-							onClick={handleDirectPasswordReset}
-						>
+						<Button size={"sm"} colorScheme='blue' isLoading={isResetting} onClick={handleDirectReset}>
 							Update Password
 						</Button>
 					</ModalFooter>
