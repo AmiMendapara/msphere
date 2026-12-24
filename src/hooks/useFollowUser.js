@@ -14,7 +14,6 @@ const useFollowUser = (userId) => {
     const { userProfile, setUserProfile } = useUserProfileStore();
     const showToast = useShowToast();
 
-      // Keep logged-in user's following/followers synced in real-time
     useEffect(() => {
         if (!authUser?.uid) return;
         const unsubAuth = onSnapshot(doc(firestore, "users", authUser.uid), (snap) => {
@@ -25,7 +24,7 @@ const useFollowUser = (userId) => {
                 const nextFollowing = JSON.stringify(mergedUser.following || []);
                 const prevFollowers = JSON.stringify(authUser.followers || []);
                 const nextFollowers = JSON.stringify(mergedUser.followers || []);
-                if (prevFollowing !== nextFollowing || prevFollowers !== nextFollowers || authUser.isPrivate !== mergedUser.isPrivate) {
+                if (prevFollowing !== nextFollowing || prevFollowers !== nextFollowers || authUser.isPrivate !== mergedUser.isPrivate || JSON.stringify(authUser.notifPrefs || {}) !== JSON.stringify(mergedUser.notifPrefs || {})) {
                     setAuthUser(mergedUser);
                     localStorage.setItem("user-info", JSON.stringify(mergedUser));
                 }
@@ -34,8 +33,6 @@ const useFollowUser = (userId) => {
         return () => unsubAuth();
     }, [authUser?.uid]);
 
-
-    // Real-time listener on target user for following & followRequests status
     useEffect(() => {
         if (!authUser?.uid || !userId || authUser.uid === userId) return;
 
@@ -81,7 +78,6 @@ const useFollowUser = (userId) => {
             const profileFollowers = Array.isArray(userProfile?.followers) ? userProfile.followers : [];
 
             if (isFollowing) {
-                // Unfollow
                 await updateDoc(currentUserRef, { following: arrayRemove(userId) });
                 await updateDoc(targetUserRef, { followers: arrayRemove(authUser.uid) });
 
@@ -96,35 +92,26 @@ const useFollowUser = (userId) => {
                 localStorage.setItem("user-info", JSON.stringify({ ...authUser, following: updatedFollowing }));
                 setIsFollowing(false);
             } else if (isRequested) {
-                // Cancel Follow Request
                 await updateDoc(targetUserRef, { followRequests: arrayRemove(authUser.uid) });
                 setIsRequested(false);
                 showToast("Info", "Follow request cancelled", "info");
             } else {
-                // Check if target user is Private or Public
                 const targetSnap = await getDoc(targetUserRef);
                 const isTargetPrivate = Boolean(targetSnap.exists() && targetSnap.data().isPrivate);
 
                 if (isTargetPrivate) {
-                    // Private Account -> Send Follow Request
-                    await updateDoc(targetUserRef, { followRequests: arrayUnion(authUser.uid) });
-                    setIsRequested(true);
-                    showToast("Success", "Follow request sent", "success");
-                     if (isTargetPrivate) {
-                    // Private Account -> Send Follow Request
                     await updateDoc(targetUserRef, { followRequests: arrayUnion(authUser.uid) });
                     setIsRequested(true);
                     showToast("Success", "Follow request sent", "success");
 
                     sendPushAlert({
                         recipientUid: userId,
-                        title: `👤 Follow Request`,
+                        title: "👤 Follow Request",
                         body: `@${authUser.username} requested to follow you.`,
                         url: "/",
                         category: "activity",
                     });
                 } else {
-                    // Public Account -> Follow Directly!
                     await updateDoc(currentUserRef, { following: arrayUnion(userId) });
                     await updateDoc(targetUserRef, { followers: arrayUnion(authUser.uid) });
 
