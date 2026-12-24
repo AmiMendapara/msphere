@@ -20,7 +20,6 @@ const firestore = getFirestore(app);
 const storage = getStorage(app);
 
 const VAPID_KEY = "BE1HRP3vllY5pPlrmB8szlxx3ctIFMxTdJU1kaK3UY5SIxg9WLWwieB8ct7ptHmV136XhAiuu6LKEEbtgswXCIQ";
-
 export const registerPushNotifications = async (uid) => {
   if (!uid || typeof window === "undefined" || !("Notification" in window)) return;
   try {
@@ -31,6 +30,8 @@ export const registerPushNotifications = async (uid) => {
     if (permission !== "granted") return;
 
     const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+    await registration.update();
+
     const messaging = getMessaging(app);
     const token = await getToken(messaging, {
       vapidKey: VAPID_KEY,
@@ -46,6 +47,7 @@ export const registerPushNotifications = async (uid) => {
     console.error("Push registration error:", err);
   }
 };
+
 
 export const sendPushAlert = async ({ recipientUid, title, body, url = "/chat" }) => {
   if (!recipientUid) return;
