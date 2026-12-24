@@ -1,4 +1,4 @@
-import { Avatar, Badge, Box, Button, Flex, Image, Modal, ModalBody, ModalCloseButton, ModalContent, ModalHeader, ModalOverlay, Spinner, Text, Tooltip, useDisclosure, VStack } from "@chakra-ui/react";
+import { Avatar, Badge, Box, Button, Flex, Image, Modal, ModalBody, ModalCloseButton, ModalContent, ModalHeader, ModalOverlay, Spinner, Switch, Text, Tooltip, useDisclosure, VStack } from "@chakra-ui/react";
 import { NotificationsLogo } from "../../assets/constants";
 import { useEffect, useState } from "react";
 import { arrayRemove, arrayUnion, collection, doc, getDocs, onSnapshot, query, updateDoc, where } from "firebase/firestore";
@@ -7,6 +7,7 @@ import useAuthStore from "../../store/authStore";
 import useShowToast from "../../hooks/useShowToast";
 import useFollowUser from "../../hooks/useFollowUser";
 import { Link } from "react-router-dom";
+import { BsGearFill } from "react-icons/bs";
 
 const AcceptedFollowBackRow = ({ user, onClose }) => {
 	const { isFollowing, isRequested, isUpdating, handleFollowUser } = useFollowUser(user.uid);
@@ -42,6 +43,28 @@ const Notifications = () => {
 	const [activityList, setActivityList] = useState([]);
 	const [isLoading, setIsLoading] = useState(false);
 	const [actionLoading, setActionLoading] = useState({});
+	const [showSettings, setShowSettings] = useState(false);
+
+	const prefs = {
+		calls: authUser?.notifPrefs?.calls !== false,
+		messages: authUser?.notifPrefs?.messages !== false,
+		reels: authUser?.notifPrefs?.reels !== false,
+		activity: authUser?.notifPrefs?.activity !== false,
+	};
+
+	const handleTogglePref = async (key) => {
+		if (!authUser?.uid) return;
+		const updatedPrefs = { ...prefs, [key]: !prefs[key] };
+		try {
+			await updateDoc(doc(firestore, "users", authUser.uid), { notifPrefs: updatedPrefs });
+			const updatedUser = { ...authUser, notifPrefs: updatedPrefs };
+			setAuthUser(updatedUser);
+			localStorage.setItem("user-info", JSON.stringify(updatedUser));
+			showToast("Saved", "Notification preference updated", "success");
+		} catch (e) {
+			showToast("Error", e.message, "error");
+		}
+	};
 
 	useEffect(() => {
 		if (!authUser?.uid) return;
@@ -119,6 +142,7 @@ const Notifications = () => {
 
 	const handleModalClose = () => {
 		setAcceptedUsers([]);
+		setShowSettings(false);
 		onClose();
 	};
 
@@ -139,17 +163,64 @@ const Notifications = () => {
 			<Modal isOpen={isOpen} onClose={handleModalClose} motionPreset='slideInLeft'>
 				<ModalOverlay />
 				<ModalContent bg={"black"} border={"1px solid gray"} maxW={"440px"} color={"white"}>
-					<ModalHeader borderBottom={"1px solid"} borderColor={"whiteAlpha.200"} display={"flex"} justifyContent={"space-between"} alignItems={"center"} pr={10}>
-						<Text>Notifications</Text>
-						{activityList.length > 0 && (
-							<Button size={"xs"} variant={"ghost"} color={"blue.400"} onClick={handleClearActivity}>
-								Clear All
+										<ModalHeader borderBottom={"1px solid"} borderColor={"whiteAlpha.200"} display={"flex"} justifyContent={"space-between"} alignItems={"center"} pr={10}>
+						<Text>{showSettings ? "Notification Settings 🔔" : "Notifications"}</Text>
+						<Flex gap={2}>
+							{!showSettings && activityList.length > 0 && (
+								<Button size={"xs"} variant={"ghost"} color={"blue.400"} onClick={handleClearActivity}>
+									Clear All
+								</Button>
+							)}
+							<Button
+								size={"xs"}
+								leftIcon={<BsGearFill />}
+								variant={showSettings ? "solid" : "outline"}
+								colorScheme='blue'
+								onClick={() => setShowSettings((p) => !p)}
+							>
+								{showSettings ? "Back" : "Settings"}
 							</Button>
-						)}
+						</Flex>
 					</ModalHeader>
+
 					<ModalCloseButton />
-					<ModalBody py={4} maxH={"450px"} overflowY={"auto"}>
-						{isLoading ? (
+										<ModalBody py={4} maxH={"450px"} overflowY={"auto"}>
+						{showSettings ? (
+							<VStack spacing={3} alignItems={"stretch"}>
+								<Text fontSize={"xs"} color={"gray.400"} mb={1}>
+									Choose which push notifications & ringtones you want to receive:
+								</Text>
+								<Flex justify={"space-between"} align={"center"} bg={"whiteAlpha.100"} p={3} borderRadius={"md"}>
+									<Box>
+										<Text fontSize={"sm"} fontWeight={"bold"}>Audio & Video Calls 📞</Text>
+										<Text fontSize={"xs"} color={"gray.400"}>Incoming call alerts & ringtone</Text>
+									</Box>
+									<Switch colorScheme='blue' isChecked={prefs.calls} onChange={() => handleTogglePref("calls")} />
+								</Flex>
+								<Flex justify={"space-between"} align={"center"} bg={"whiteAlpha.100"} p={3} borderRadius={"md"}>
+									<Box>
+										<Text fontSize={"sm"} fontWeight={"bold"}>Direct Messages 💬</Text>
+										<Text fontSize={"xs"} color={"gray.400"}>New chat messages from friends</Text>
+									</Box>
+									<Switch colorScheme='blue' isChecked={prefs.messages} onChange={() => handleTogglePref("messages")} />
+								</Flex>
+								<Flex justify={"space-between"} align={"center"} bg={"whiteAlpha.100"} p={3} borderRadius={"md"}>
+									<Box>
+										<Text fontSize={"sm"} fontWeight={"bold"}>Reels & Post Shares 🎬</Text>
+										<Text fontSize={"xs"} color={"gray.400"}>When someone shares a reel or post</Text>
+									</Box>
+									<Switch colorScheme='blue' isChecked={prefs.reels} onChange={() => handleTogglePref("reels")} />
+								</Flex>
+								<Flex justify={"space-between"} align={"center"} bg={"whiteAlpha.100"} p={3} borderRadius={"md"}>
+									<Box>
+										<Text fontSize={"sm"} fontWeight={"bold"}>Follow Requests & Likes ❤️</Text>
+										<Text fontSize={"xs"} color={"gray.400"}>Requests, post likes & tags</Text>
+									</Box>
+									<Switch colorScheme='blue' isChecked={prefs.activity} onChange={() => handleTogglePref("activity")} />
+								</Flex>
+							</VStack>
+						) : isLoading ? (
+
 							<Flex justifyContent={"center"} py={6}><Spinner /></Flex>
 						) : requestUsers.length === 0 && acceptedUsers.length === 0 && activityList.length === 0 ? (
 							<Text color={"gray.500"} textAlign={"center"} py={6} fontSize={"sm"}>No new notifications.</Text>
