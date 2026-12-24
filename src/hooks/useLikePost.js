@@ -2,7 +2,8 @@ import { useState } from 'react';
 import useAuthStore from '../store/authStore';
 import useShowToast from './useShowToast';
 import { arrayRemove, arrayUnion, doc, updateDoc } from 'firebase/firestore';
-import { firestore } from '../firebase/firebase';
+import { firestore, sendPushAlert } from '../firebase/firebase';
+
 
 const useLikePost = (post) => {
     const [isUpdating, setIsUpdating] = useState(false);
@@ -39,6 +40,14 @@ const useLikePost = (post) => {
                         createdAt: Date.now(),
                     }),
                 });
+                                sendPushAlert({
+                    recipientUid: post.createdBy,
+                    title: `❤️ New Like`,
+                    body: `@${authUser.username} liked your post.`,
+                    url: `/${authUser.username}`,
+                    category: "activity",
+                });
+
             }
 
             setIsLiked(nextLikedState);
