@@ -1,28 +1,22 @@
 import admin from "firebase-admin";
 
-function initFirebaseAdmin() {
-  if (admin.apps.length) return admin.app();
-
-  const rawEnv = process.env.FIREBASE_SERVICE_ACCOUNT;
-  if (!rawEnv) {
-    throw new Error("FIREBASE_SERVICE_ACCOUNT environment variable is missing on Vercel.");
-  }
-
-  let serviceAccount;
+if (!admin.apps.length) {
   try {
-    serviceAccount = JSON.parse(rawEnv.trim());
+    let raw = process.env.FIREBASE_SERVICE_ACCOUNT || "";
+    raw = raw.trim();
+    if ((raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"') && raw.endsWith('"'))) {
+      raw = raw.slice(1, -1);
+    }
+    const serviceAccount = JSON.parse(raw);
+    if (serviceAccount.private_key) {
+      serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, "\n");
+    }
+    admin.initializeApp({
+      credential: admin.credential.cert(serviceAccount),
+    });
   } catch (err) {
-    const cleaned = rawEnv.trim().replace(/\r?\n/g, "\\n");
-    serviceAccount = JSON.parse(cleaned);
+    console.error("Firebase Admin Init Error:", err.message);
   }
-
-  if (serviceAccount.private_key && typeof serviceAccount.private_key === "string") {
-    serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, "\n");
-  }
-
-  return admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount),
-  });
 }
 
 export default async function handler(req, res) {
@@ -39,49 +33,47 @@ export default async function handler(req, res) {
   }
 
   try {
-    initFirebaseAdmin();
-    const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
-    const { email, username, newPassword } = body;
+    if (!admin.apps.length) {
+      return res.status(500).json({ error: "Firebase Admin not initialized. Check FIREBASE_SERVICE_ACCOUNT in Vercel." });
+    }
 
-    if (!email || !username || !newPassword) {
-      return res.status(400).json({ error: "Email, username, and new password are required." });
+    const { email, username, newPassword } = req.body || {};
+
+    if (!email || !newPassword) {
+      return res.status(400).json({ error: "Email and New Password are required." });
     }
 
     if (newPassword.length < 6) {
-      return res.status(400).json({ error: "New password must be at least 6 characters." });
+      return res.status(400).json({ error: "Password must be at least 6 characters long." });
     }
 
     const cleanEmail = email.trim().toLowerCase();
-    const cleanUsername = username.trim().toLowerCase();
 
-    const db = admin.firestore();
-    const usersSnap = await db.collection("users").where("email", "==", cleanEmail).get();
-
-    let matchedDoc = null;
-    usersSnap.forEach((doc) => {
-      const data = doc.data();
-      if ((data.username || "").trim().toLowerCase() === cleanUsername) {
-        matchedDoc = { id: doc.id, ...data };
-      }
-    });
-
-    if (!matchedDoc) {
-      return res.status(404).json({ error: "Account email and username do not match." });
+    let userRecord;
+    try {
+      userRecord = await admin.auth().getUserByEmail(cleanEmail);
+    } catch (authErr) {
+      return res.status(404).json({ error: "No account found with this email address." });
     }
 
-    const authUser = await admin.auth().getUserByEmail(cleanEmail);
-    await admin.auth().updateUser(authUser.uid, {
+    if (username && username.trim()) {
+      const db = admin.firestore();
+      const userDoc = await db.collection("users").doc(userRecord.uid).get();
+      if (userDoc.exists) {
+        const dbUsername = (userDoc.data()?.username || "").trim().toLowerCase();
+        if (dbUsername && dbUsername !== username.trim().toLowerCase()) {
+          return res.status(400).json({ error: "Username does not match this email. Leave Username blank if forgotten." });
+        }
+      }
+    }
+
+    await admin.auth().updateUser(userRecord.uid, {
       password: newPassword,
     });
 
-    return res.status(200).json({
-      success: true,
-      message: "Password updated successfully! You can now log in with your new password.",
-    });
+    return res.status(200).json({ success: true, message: "Password updated successfully!" });
   } catch (error) {
-    console.error("Reset password error:", error);
-    return res.status(500).json({
-      error: error.message || "Failed to reset password on server.",
-    });
+    console.error("Reset Password Error:", error);
+    return res.status(500).json({ error: error.message || "Failed to reset password." });
   }
 }
