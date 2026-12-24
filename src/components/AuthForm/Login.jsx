@@ -1,12 +1,10 @@
+import { useState } from "react";
 import {
 	Alert,
 	AlertIcon,
-	Box,
 	Button,
-	Flex,
 	FormControl,
 	FormLabel,
-	IconButton,
 	Input,
 	InputGroup,
 	InputRightElement,
@@ -20,8 +18,7 @@ import {
 	Text,
 	useDisclosure,
 } from "@chakra-ui/react";
-import { useState } from "react";
-import { AiOutlineEye, AiOutlineEyeInvisible } from "react-icons/ai";
+import { ViewIcon, ViewOffIcon } from "@chakra-ui/icons";
 import useLogin from "../../hooks/useLogin";
 import useShowToast from "../../hooks/useShowToast";
 
@@ -41,16 +38,16 @@ const Login = () => {
 	const [showNewPassword, setShowNewPassword] = useState(false);
 	const [isResetting, setIsResetting] = useState(false);
 
-	const handleOpenReset = () => {
+	const handleOpenResetModal = () => {
 		setResetEmail(inputs.email || "");
 		setResetUsername("");
 		setNewPassword("");
 		onOpen();
 	};
 
-	const handleDirectReset = async () => {
-		if (!resetEmail.trim() || !resetUsername.trim() || !newPassword) {
-			showToast("Error", "Please fill in email, username, and new password.", "error");
+	const handleDirectPasswordReset = async () => {
+		if (!resetEmail.trim() || !newPassword) {
+			showToast("Error", "Please enter your Email and New Password.", "error");
 			return;
 		}
 		if (newPassword.length < 6) {
@@ -75,18 +72,18 @@ const Login = () => {
 			try {
 				data = JSON.parse(rawText);
 			} catch {
-				throw new Error(rawText.slice(0, 140) || "Server returned an invalid response.");
+				throw new Error("Server error while resetting password. Please try again.");
 			}
 
 			if (!res.ok) {
-				throw new Error(data.error || "Could not update password.");
+				throw new Error(data.error || "Failed to reset password.");
 			}
 
-			showToast("Success", data.message || "Password updated successfully!", "success");
+			showToast("Success", "Password updated! You can now log in with your new password.", "success");
 			setInputs((prev) => ({ ...prev, email: resetEmail.trim(), password: "" }));
 			onClose();
 		} catch (err) {
-			showToast("Error", err.message || "Failed to reset password.", "error");
+			showToast("Error", err.message, "error");
 		} finally {
 			setIsResetting(false);
 		}
@@ -113,28 +110,23 @@ const Login = () => {
 						if (e.key === "Enter") login(inputs);
 					}}
 				/>
-				<InputRightElement>
-					<IconButton
-						variant={"ghost"}
-						size={"xs"}
-						aria-label={showPassword ? "Hide password" : "Show password"}
-						icon={showPassword ? <AiOutlineEyeInvisible size={16} /> : <AiOutlineEye size={16} />}
-						onClick={() => setShowPassword(!showPassword)}
-					/>
+				<InputRightElement h='full'>
+					<Button variant={"ghost"} size={"xs"} onClick={() => setShowPassword(!showPassword)}>
+						{showPassword ? <ViewIcon /> : <ViewOffIcon />}
+					</Button>
 				</InputRightElement>
 			</InputGroup>
 
-			<Flex w={"full"} justifyContent={"flex-end"}>
-				<Text
-					fontSize={12}
-					color={"blue.400"}
-					cursor={"pointer"}
-					_hover={{ textDecoration: "underline" }}
-					onClick={handleOpenReset}
-				>
-					Forgot password?
-				</Text>
-			</Flex>
+			<Text
+				fontSize={12}
+				color={"blue.400"}
+				alignSelf={"flex-end"}
+				cursor={"pointer"}
+				_hover={{ textDecoration: "underline" }}
+				onClick={handleOpenResetModal}
+			>
+				Forgot password?
+			</Text>
 
 			{error && (
 				<Alert status='error' fontSize={13} p={2} borderRadius={4}>
@@ -156,52 +148,48 @@ const Login = () => {
 
 			<Modal isOpen={isOpen} onClose={onClose} isCentered size={"sm"}>
 				<ModalOverlay bg={"blackAlpha.800"} />
-				<ModalContent bg={"#121212"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.300"}>
+				<ModalContent bg={"#121212"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.300"} borderRadius={"xl"}>
 					<ModalHeader fontSize={"md"}>Reset Password</ModalHeader>
 					<ModalCloseButton />
-					<ModalBody>
+					<ModalBody pb={4}>
 						<Text fontSize={"xs"} color={"gray.400"} mb={4}>
-							Verify your account email and username to set a new password immediately.
+							Enter your account email and new password to update it immediately.
 						</Text>
-						<FormControl mb={3}>
+						<FormControl mb={3} isRequired>
 							<FormLabel fontSize={"xs"} color={"gray.300"}>Account Email</FormLabel>
 							<Input
 								placeholder='e.g. a@gmail.com'
-								type='email'
+								fontSize={14}
 								size={"sm"}
+								type='email'
 								value={resetEmail}
 								onChange={(e) => setResetEmail(e.target.value)}
 							/>
 						</FormControl>
 						<FormControl mb={3}>
-							<FormLabel fontSize={"xs"} color={"gray.300"}>Username</FormLabel>
+							<FormLabel fontSize={"xs"} color={"gray.300"}>Username (Optional)</FormLabel>
 							<Input
-								placeholder='Enter your exact username'
+								placeholder='Leave blank if forgotten'
+								fontSize={14}
 								size={"sm"}
 								value={resetUsername}
 								onChange={(e) => setResetUsername(e.target.value)}
 							/>
 						</FormControl>
-						<FormControl>
+						<FormControl isRequired>
 							<FormLabel fontSize={"xs"} color={"gray.300"}>New Password</FormLabel>
 							<InputGroup size={"sm"}>
 								<Input
-									placeholder='At least 6 characters'
+									placeholder='Min 6 characters'
+									fontSize={14}
 									type={showNewPassword ? "text" : "password"}
 									value={newPassword}
 									onChange={(e) => setNewPassword(e.target.value)}
-									onKeyDown={(e) => {
-										if (e.key === "Enter") handleDirectReset();
-									}}
 								/>
-								<InputRightElement>
-									<IconButton
-										variant={"ghost"}
-										size={"xs"}
-										aria-label={showNewPassword ? "Hide password" : "Show password"}
-										icon={showNewPassword ? <AiOutlineEyeInvisible size={16} /> : <AiOutlineEye size={16} />}
-										onClick={() => setShowNewPassword(!showNewPassword)}
-									/>
+								<InputRightElement h='full'>
+									<Button variant={"ghost"} size={"xs"} onClick={() => setShowNewPassword(!showNewPassword)}>
+										{showNewPassword ? <ViewIcon /> : <ViewOffIcon />}
+									</Button>
 								</InputRightElement>
 							</InputGroup>
 						</FormControl>
@@ -210,7 +198,7 @@ const Login = () => {
 						<Button size={"sm"} variant={"ghost"} onClick={onClose}>
 							Cancel
 						</Button>
-						<Button size={"sm"} colorScheme='blue' isLoading={isResetting} onClick={handleDirectReset}>
+						<Button size={"sm"} colorScheme='blue' isLoading={isResetting} onClick={handleDirectPasswordReset}>
 							Update Password
 						</Button>
 					</ModalFooter>
