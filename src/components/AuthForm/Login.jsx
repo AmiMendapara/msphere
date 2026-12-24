@@ -1,25 +1,25 @@
-import React, { useState } from "react";
 import {
-	Input,
-	Button,
 	Alert,
 	AlertIcon,
+	Box,
+	Button,
 	Flex,
-	Text,
-	Modal,
-	ModalOverlay,
-	ModalContent,
-	ModalHeader,
-	ModalCloseButton,
-	ModalBody,
-	ModalFooter,
-	useDisclosure,
+	Input,
 	InputGroup,
 	InputRightElement,
+	Modal,
+	ModalBody,
+	ModalCloseButton,
+	ModalContent,
+	ModalFooter,
+	ModalHeader,
+	ModalOverlay,
+	Text,
+	useDisclosure,
+	VStack,
 } from "@chakra-ui/react";
+import { useState } from "react";
 import { ViewIcon, ViewOffIcon } from "@chakra-ui/icons";
-import { sendPasswordResetEmail } from "firebase/auth";
-import { auth } from "../../firebase/firebase";
 import useLogin from "../../hooks/useLogin";
 import useShowToast from "../../hooks/useShowToast";
 
@@ -34,26 +34,47 @@ const Login = () => {
 
 	const { isOpen, onOpen, onClose } = useDisclosure();
 	const [resetEmail, setResetEmail] = useState("");
+	const [resetUsername, setResetUsername] = useState("");
+	const [newPassword, setNewPassword] = useState("");
+	const [showNewPassword, setShowNewPassword] = useState(false);
 	const [isResetting, setIsResetting] = useState(false);
 
-	const handleOpenReset = () => {
+	const handleOpenResetModal = () => {
 		setResetEmail(inputs.email || "");
+		setResetUsername("");
+		setNewPassword("");
 		onOpen();
 	};
 
-	const handlePasswordReset = async () => {
-		if (!resetEmail.trim()) {
-			showToast("Error", "Please enter your registered email address", "error");
+	const handleDirectPasswordReset = async () => {
+		if (!resetEmail.trim() || !resetUsername.trim() || !newPassword) {
+			showToast("Error", "Please enter email, username, and new password", "error");
 			return;
 		}
+		if (newPassword.length < 6) {
+			showToast("Error", "New password must be at least 6 characters", "error");
+			return;
+		}
+
 		setIsResetting(true);
 		try {
-			await sendPasswordResetEmail(auth, resetEmail.trim());
-			showToast(
-				"Reset Link Sent",
-				"Password reset link has been sent to your email! Check Inbox or Spam folder.",
-				"success"
-			);
+			const response = await fetch("/api/reset-password", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					email: resetEmail.trim(),
+					username: resetUsername.trim(),
+					newPassword,
+				}),
+			});
+
+			const data = await response.json();
+			if (!response.ok) {
+				throw new Error(data.error || "Failed to update password");
+			}
+
+			showToast("Success", "Password updated! You can now log in with your new password.", "success");
+			setInputs({ email: resetEmail.trim(), password: newPassword });
 			onClose();
 		} catch (err) {
 			showToast("Error", err.message, "error");
@@ -82,24 +103,19 @@ const Login = () => {
 					onKeyDown={(e) => e.key === "Enter" && login(inputs)}
 				/>
 				<InputRightElement h={"full"}>
-					<Button
-						variant={"ghost"}
-						size={"xs"}
-						onClick={() => setShowPassword(!showPassword)}
-						aria-label='Toggle Password Visibility'
-					>
-						{showPassword ? <ViewOffIcon /> : <ViewIcon />}
+					<Button variant={"ghost"} size={"sm"} onClick={() => setShowPassword(!showPassword)}>
+						{showPassword ? <ViewIcon /> : <ViewOffIcon />}
 					</Button>
 				</InputRightElement>
 			</InputGroup>
 
-			<Flex w={"full"} justify={"flex-end"}>
+			<Flex w={"full"} justifyContent={"flex-end"}>
 				<Text
 					fontSize={12}
 					color={"blue.400"}
 					cursor={"pointer"}
 					_hover={{ textDecoration: "underline" }}
-					onClick={handleOpenReset}
+					onClick={handleOpenResetModal}
 				>
 					Forgot password?
 				</Text>
@@ -120,34 +136,68 @@ const Login = () => {
 				isLoading={loading}
 				onClick={() => login(inputs)}
 			>
-				Login
+				Log in
 			</Button>
 
 			<Modal isOpen={isOpen} onClose={onClose} isCentered size={"sm"}>
-				<ModalOverlay />
+				<ModalOverlay bg={"blackAlpha.800"} />
 				<ModalContent bg={"#121212"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.300"}>
 					<ModalHeader fontSize={"md"}>Reset Password</ModalHeader>
 					<ModalCloseButton />
-					<ModalBody pb={4}>
-						<Text fontSize={"xs"} color={"gray.400"} mb={3}>
-							Enter your registered email address and we will send you a link to reset your password.
-						</Text>
-						<Input
-							placeholder='Enter your email'
-							type='email'
-							size={"sm"}
-							fontSize={14}
-							value={resetEmail}
-							onChange={(e) => setResetEmail(e.target.value)}
-							onKeyDown={(e) => e.key === "Enter" && handlePasswordReset()}
-						/>
+					<ModalBody>
+						<VStack spacing={3} align={"stretch"}>
+							<Text fontSize={"xs"} color={"gray.400"}>
+								Verify your account email and username to set a new password immediately.
+							</Text>
+							<Box>
+								<Text fontSize={"xs"} mb={1} color={"gray.300"}>Account Email</Text>
+								<Input
+									placeholder='e.g. a@gmail.com'
+									size={"sm"}
+									type='email'
+									value={resetEmail}
+									onChange={(e) => setResetEmail(e.target.value)}
+								/>
+							</Box>
+							<Box>
+								<Text fontSize={"xs"} mb={1} color={"gray.300"}>Username</Text>
+								<Input
+									placeholder='Enter your exact username'
+									size={"sm"}
+									value={resetUsername}
+									onChange={(e) => setResetUsername(e.target.value)}
+								/>
+							</Box>
+							<Box>
+								<Text fontSize={"xs"} mb={1} color={"gray.300"}>New Password</Text>
+								<InputGroup size={"sm"}>
+									<Input
+										placeholder='Min 6 characters'
+										type={showNewPassword ? "text" : "password"}
+										value={newPassword}
+										onChange={(e) => setNewPassword(e.target.value)}
+										onKeyDown={(e) => e.key === "Enter" && handleDirectPasswordReset()}
+									/>
+									<InputRightElement h={"full"}>
+										<Button variant={"ghost"} size={"xs"} onClick={() => setShowNewPassword(!showNewPassword)}>
+											{showNewPassword ? <ViewIcon /> : <ViewOffIcon />}
+										</Button>
+									</InputRightElement>
+								</InputGroup>
+							</Box>
+						</VStack>
 					</ModalBody>
-					<ModalFooter gap={2}>
-						<Button size={"sm"} variant={"ghost"} onClick={onClose}>
+					<ModalFooter>
+						<Button size={"sm"} variant='ghost' mr={2} onClick={onClose}>
 							Cancel
 						</Button>
-						<Button size={"sm"} colorScheme='blue' isLoading={isResetting} onClick={handlePasswordReset}>
-							Send Reset Link
+						<Button
+							size={"sm"}
+							colorScheme='blue'
+							isLoading={isResetting}
+							onClick={handleDirectPasswordReset}
+						>
+							Update Password
 						</Button>
 					</ModalFooter>
 				</ModalContent>
