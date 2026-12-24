@@ -5,15 +5,14 @@ import { firestore } from "../../firebase/firebase";
 import { BsCameraVideo, BsCameraVideoOff, BsMic, BsMicMute, BsTelephoneX } from "react-icons/bs";
 import useShowToast from "../../hooks/useShowToast";
 
-const stunHost = ["stun", "l", "google", "com"].join(".");
+const stunHost1 = ["stun", "l", "google", "com"].join(".");
+const stunHost2 = ["stun1", "l", "google", "com"].join(".");
 const servers = {
 	iceServers: [
-		{ urls: `stun:${stunHost}:19302` }
+		{ urls: `stun:${stunHost1}:19302` },
+		{ urls: `stun:${stunHost2}:19302` },
 	],
 };
-
-
-
 
 const getSafeMediaStream = async (wantVideo) => {
 	try {
@@ -38,6 +37,7 @@ const CallModal = ({ isOpen, onClose, callId, callType, isCaller, otherUser, aut
 
 	const localVideoRef = useRef(null);
 	const remoteVideoRef = useRef(null);
+	const remoteAudioRef = useRef(null);
 	const pcRef = useRef(null);
 	const localStreamRef = useRef(null);
 
@@ -58,13 +58,17 @@ const CallModal = ({ isOpen, onClose, callId, callType, isCaller, otherUser, aut
 				const answerCandidates = await getDocs(collection(callDocRef, "answerCandidates"));
 				answerCandidates.forEach((d) => deleteDoc(d.ref));
 				await deleteDoc(callDocRef);
-			} catch (e) { console.error(e); }
+			} catch (e) {
+				console.error(e);
+			}
 		}
 	};
+
 	useEffect(() => {
 		if (!isOpen || !callId) return;
 		let unsubscribeCall = () => {};
 		let unsubscribeCandidates = () => {};
+		const pendingCandidates = [];
 
 		const startWebRTC = async () => {
 			try {
@@ -72,7 +76,7 @@ const CallModal = ({ isOpen, onClose, callId, callType, isCaller, otherUser, aut
 				localStreamRef.current = stream;
 
 				if (stream.getTracks().length === 0) {
-					showToast("Notice", "No mic/camera found on this device. Connecting in view-only mode.", "info");
+					showToast("Notice", "Microphone permission denied or not found.", "warning");
 				}
 				if (localVideoRef.current && stream.getVideoTracks().length > 0) {
 					localVideoRef.current.srcObject = stream;
@@ -90,8 +94,26 @@ const CallModal = ({ isOpen, onClose, callId, callType, isCaller, otherUser, aut
 
 				const remoteStream = new MediaStream();
 				pc.ontrack = (event) => {
-					event.streams[0].getTracks().forEach((track) => remoteStream.addTrack(track));
-					if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStream;
+					if (event.streams && event.streams[0]) {
+						event.streams[0].getTracks().forEach((track) => {
+							if (!remoteStream.getTracks().find((t) => t.id === track.id)) {
+								remoteStream.addTrack(track);
+							}
+						});
+					} else if (event.track) {
+						remoteStream.addTrack(event.track);
+					}
+
+					if (remoteVideoRef.current) {
+						remoteVideoRef.current.srcObject = remoteStream;
+						remoteVideoRef.current.play().catch(() => {});
+					}
+					if (remoteAudioRef.current) {
+						remoteAudioRef.current.srcObject = remoteStream;
+						remoteAudioRef.current.muted = false;
+						remoteAudioRef.current.volume = 1.0;
+						remoteAudioRef.current.play().catch(() => {});
+					}
 					setStatus("Connected");
 				};
 
@@ -100,30 +122,56 @@ const CallModal = ({ isOpen, onClose, callId, callType, isCaller, otherUser, aut
 				const answerCandidates = collection(callDocRef, "answerCandidates");
 
 				if (isCaller) {
-					pc.onicecandidate = (e) => { if (e.candidate) addDoc(offerCandidates, e.candidate.toJSON()); };
+					pc.onicecandidate = (e) => {
+						if (e.candidate) addDoc(offerCandidates, e.candidate.toJSON());
+					};
 					const offerDescription = await pc.createOffer();
 					await pc.setLocalDescription(offerDescription);
 
 					await setDoc(callDocRef, {
-						callerId: authUser.uid, callerName: authUser.username, callerPic: authUser.profilePicURL || "",
-						receiverId: otherUser.uid, callType, status: "ringing",
-						offer: { sdp: offerDescription.sdp, type: offerDescription.type }, createdAt: Date.now(),
+						callerId: authUser.uid,
+						callerName: authUser.username,
+						callerPic: authUser.profilePicURL || "",
+						receiverId: otherUser.uid,
+						callType,
+						status: "ringing",
+						offer: { sdp: offerDescription.sdp, type: offerDescription.type },
+						createdAt: Date.now(),
 					});
 
 					unsubscribeCall = onSnapshot(callDocRef, async (snapshot) => {
 						const data = snapshot.data();
-						if (!data || data.status === "ended") { await cleanupCall(false); onClose(); return; }
+						if (!data || data.status === "ended") {
+							await cleanupCall(false);
+							onClose();
+							return;
+						}
 						if (!pc.currentRemoteDescription && data.answer) {
 							await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+							while (pendingCandidates.length > 0) {
+								const cand = pendingCandidates.shift();
+								await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+							}
 							setStatus("Connected");
 						}
 					});
 
 					unsubscribeCandidates = onSnapshot(answerCandidates, (snapshot) => {
-						snapshot.docChanges().forEach((c) => { if (c.type === "added") pc.addIceCandidate(new RTCIceCandidate(c.doc.data())); });
+						snapshot.docChanges().forEach((c) => {
+							if (c.type === "added") {
+								const candData = c.doc.data();
+								if (pc.currentRemoteDescription) {
+									pc.addIceCandidate(new RTCIceCandidate(candData)).catch(() => {});
+								} else {
+									pendingCandidates.push(candData);
+								}
+							}
+						});
 					});
 				} else {
-					pc.onicecandidate = (e) => { if (e.candidate) addDoc(answerCandidates, e.candidate.toJSON()); };
+					pc.onicecandidate = (e) => {
+						if (e.candidate) addDoc(answerCandidates, e.candidate.toJSON());
+					};
 					const callSnap = await getDoc(callDocRef);
 					const callData = callSnap.data();
 					if (!callData?.offer) return;
@@ -132,15 +180,25 @@ const CallModal = ({ isOpen, onClose, callId, callType, isCaller, otherUser, aut
 					const answerDescription = await pc.createAnswer();
 					await pc.setLocalDescription(answerDescription);
 
-					await updateDoc(callDocRef, { status: "connected", answer: { type: answerDescription.type, sdp: answerDescription.sdp } });
+					await updateDoc(callDocRef, {
+						status: "connected",
+						answer: { type: answerDescription.type, sdp: answerDescription.sdp },
+					});
 
 					unsubscribeCall = onSnapshot(callDocRef, async (snapshot) => {
 						const data = snapshot.data();
-						if (!data || data.status === "ended") { await cleanupCall(false); onClose(); }
+						if (!data || data.status === "ended") {
+							await cleanupCall(false);
+							onClose();
+						}
 					});
 
 					unsubscribeCandidates = onSnapshot(offerCandidates, (snapshot) => {
-						snapshot.docChanges().forEach((c) => { if (c.type === "added") pc.addIceCandidate(new RTCIceCandidate(c.doc.data())); });
+						snapshot.docChanges().forEach((c) => {
+							if (c.type === "added") {
+								pc.addIceCandidate(new RTCIceCandidate(c.doc.data())).catch(() => {});
+							}
+						});
 					});
 				}
 			} catch (err) {
@@ -151,22 +209,34 @@ const CallModal = ({ isOpen, onClose, callId, callType, isCaller, otherUser, aut
 		};
 
 		startWebRTC();
-		return () => { unsubscribeCall(); unsubscribeCandidates(); };
+		return () => {
+			unsubscribeCall();
+			unsubscribeCandidates();
+		};
 	}, [isOpen, callId]);
+
 	const handleEndCall = async () => {
-		try { await updateDoc(doc(firestore, "calls", callId), { status: "ended" }); } catch (e) {}
+		try {
+			await updateDoc(doc(firestore, "calls", callId), { status: "ended" });
+		} catch (e) {}
 		await cleanupCall(true);
 		onClose();
 	};
 
 	const toggleMute = () => {
 		const track = localStreamRef.current?.getAudioTracks()[0];
-		if (track) { track.enabled = !track.enabled; setIsMuted(!track.enabled); }
+		if (track) {
+			track.enabled = !track.enabled;
+			setIsMuted(!track.enabled);
+		}
 	};
 
 	const toggleCamera = () => {
 		const track = localStreamRef.current?.getVideoTracks()[0];
-		if (track) { track.enabled = !track.enabled; setIsCamOff(!track.enabled); }
+		if (track) {
+			track.enabled = !track.enabled;
+			setIsCamOff(!track.enabled);
+		}
 	};
 
 	return (
@@ -175,6 +245,8 @@ const CallModal = ({ isOpen, onClose, callId, callType, isCaller, otherUser, aut
 			<ModalContent bg={"gray.900"} border={"1px solid"} borderColor={"whiteAlpha.300"} color={"white"} overflow={"hidden"}>
 				<ModalBody p={6}>
 					<VStack spacing={4}>
+						<audio ref={remoteAudioRef} autoPlay playsInline style={{ display: "none" }} />
+
 						{callType === "video" ? (
 							<Box position={"relative"} w={"full"} h={"360px"} bg={"black"} borderRadius={"lg"} overflow={"hidden"}>
 								<video ref={remoteVideoRef} autoPlay playsInline style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -191,7 +263,6 @@ const CallModal = ({ isOpen, onClose, callId, callType, isCaller, otherUser, aut
 							</Box>
 						) : (
 							<VStack py={6} spacing={3}>
-								<audio ref={remoteVideoRef} autoPlay />
 								<Avatar src={otherUser?.profilePicURL} size={"2xl"} />
 								<Text fontSize={"xl"} fontWeight={"bold"}>{otherUser?.username}</Text>
 								<Text fontSize={"sm"} color={"blue.300"}>{status}</Text>
