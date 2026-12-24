@@ -5,22 +5,35 @@ import { firestore } from "../../firebase/firebase";
 import { BsCameraVideo, BsCameraVideoOff, BsMic, BsMicMute, BsTelephoneX } from "react-icons/bs";
 import useShowToast from "../../hooks/useShowToast";
 
-const stunHost1 = ["stun", "l", "google", "com"].join(".");
-const stunHost2 = ["stun1", "l", "google", "com"].join(".");
+const stun1 = ["stun", "l", "google", "com"].join(".");
+const stun2 = ["stun1", "l", "google", "com"].join(".");
+const stun3 = ["stun2", "l", "google", "com"].join(".");
+
 const servers = {
 	iceServers: [
-		{ urls: `stun:${stunHost1}:19302` },
-		{ urls: `stun:${stunHost2}:19302` },
+		{ urls: `stun:${stun1}:19302` },
+		{ urls: `stun:${stun2}:19302` },
+		{ urls: `stun:${stun3}:19302` },
 	],
+	iceCandidatePoolSize: 10,
 };
 
 const getSafeMediaStream = async (wantVideo) => {
+	const audioConstraints = {
+		echoCancellation: true,
+		noiseSuppression: true,
+		autoGainControl: true,
+	};
+
 	try {
-		return await navigator.mediaDevices.getUserMedia({ video: wantVideo, audio: true });
+		return await navigator.mediaDevices.getUserMedia({
+			video: wantVideo ? { facingMode: "user" } : false,
+			audio: audioConstraints,
+		});
 	} catch (err) {
 		if (wantVideo) {
 			try {
-				return await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
+				return await navigator.mediaDevices.getUserMedia({ video: false, audio: audioConstraints });
 			} catch (e) {
 				return new MediaStream();
 			}
@@ -92,28 +105,42 @@ const CallModal = ({ isOpen, onClose, callId, callType, isCaller, otherUser, aut
 					if (callType === "video") pc.addTransceiver("video", { direction: "recvonly" });
 				}
 
-				const remoteStream = new MediaStream();
-				pc.ontrack = (event) => {
-					if (event.streams && event.streams[0]) {
-						event.streams[0].getTracks().forEach((track) => {
-							if (!remoteStream.getTracks().find((t) => t.id === track.id)) {
-								remoteStream.addTrack(track);
-							}
-						});
-					} else if (event.track) {
-						remoteStream.addTrack(event.track);
-					}
+				const remoteVideoStream = new MediaStream();
+				const remoteAudioStream = new MediaStream();
 
-					if (remoteVideoRef.current) {
-						remoteVideoRef.current.srcObject = remoteStream;
+				pc.ontrack = (event) => {
+					const incomingTracks =
+						event.streams && event.streams[0]
+							? event.streams[0].getTracks()
+							: event.track
+							? [event.track]
+							: [];
+
+					incomingTracks.forEach((track) => {
+						if (track.kind === "video") {
+							if (!remoteVideoStream.getTracks().find((t) => t.id === track.id)) {
+								remoteVideoStream.addTrack(track);
+							}
+						} else if (track.kind === "audio") {
+							if (!remoteAudioStream.getTracks().find((t) => t.id === track.id)) {
+								remoteAudioStream.addTrack(track);
+							}
+						}
+					});
+
+					if (remoteVideoRef.current && remoteVideoStream.getVideoTracks().length > 0) {
+						remoteVideoRef.current.srcObject = remoteVideoStream;
+						remoteVideoRef.current.muted = true;
 						remoteVideoRef.current.play().catch(() => {});
 					}
-					if (remoteAudioRef.current) {
-						remoteAudioRef.current.srcObject = remoteStream;
+
+					if (remoteAudioRef.current && remoteAudioStream.getAudioTracks().length > 0) {
+						remoteAudioRef.current.srcObject = remoteAudioStream;
 						remoteAudioRef.current.muted = false;
 						remoteAudioRef.current.volume = 1.0;
 						remoteAudioRef.current.play().catch(() => {});
 					}
+
 					setStatus("Connected");
 				};
 
@@ -245,11 +272,12 @@ const CallModal = ({ isOpen, onClose, callId, callType, isCaller, otherUser, aut
 			<ModalContent bg={"gray.900"} border={"1px solid"} borderColor={"whiteAlpha.300"} color={"white"} overflow={"hidden"}>
 				<ModalBody p={6}>
 					<VStack spacing={4}>
+						{/* Single clean audio output channel with echo cancellation */}
 						<audio ref={remoteAudioRef} autoPlay playsInline style={{ display: "none" }} />
 
 						{callType === "video" ? (
 							<Box position={"relative"} w={"full"} h={"360px"} bg={"black"} borderRadius={"lg"} overflow={"hidden"}>
-								<video ref={remoteVideoRef} autoPlay playsInline style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+								<video ref={remoteVideoRef} autoPlay muted playsInline style={{ width: "100%", height: "100%", objectFit: "cover" }} />
 								<Box position={"absolute"} bottom={3} right={3} w={"110px"} h={"150px"} bg={"gray.800"} borderRadius={"md"} overflow={"hidden"} border={"1px solid white"}>
 									<video ref={localVideoRef} autoPlay muted playsInline style={{ width: "100%", height: "100%", objectFit: "cover" }} />
 								</Box>
