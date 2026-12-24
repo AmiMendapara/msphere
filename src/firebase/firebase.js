@@ -2,7 +2,7 @@ import { initializeApp } from "firebase/app";
 import { getAuth, signOut } from "firebase/auth";
 import { arrayUnion, doc, getFirestore, updateDoc } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
-import { getMessaging, getToken, isSupported } from "firebase/messaging";
+import { getMessaging, getToken, isSupported, onMessage } from "firebase/messaging";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -20,6 +20,7 @@ const firestore = getFirestore(app);
 const storage = getStorage(app);
 
 const VAPID_KEY = "BE1HRP3vllY5pPlrmB8szlxx3ctIFMxTdJU1kaK3UY5SIxg9WLWwieB8ct7ptHmV136XhAiuu6LKEEbtgswXCIQ";
+
 export const registerPushNotifications = async (uid) => {
   if (!uid || typeof window === "undefined" || !("Notification" in window)) return;
   try {
@@ -43,11 +44,20 @@ export const registerPushNotifications = async (uid) => {
         fcmTokens: arrayUnion(token),
       });
     }
+
+    onMessage(messaging, (payload) => {
+      const title = payload.notification?.title || "MSphere";
+      const body = payload.notification?.body || "";
+      registration.showNotification(title, {
+        body,
+        icon: "/am-192.png",
+        data: { url: "/chat" },
+      });
+    });
   } catch (err) {
     console.error("Push registration error:", err);
   }
 };
-
 
 export const sendPushAlert = async ({ recipientUid, title, body, url = "/chat" }) => {
   if (!recipientUid) return;
