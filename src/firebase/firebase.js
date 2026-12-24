@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, signOut } from "firebase/auth";
-import { arrayUnion, doc, getFirestore, updateDoc } from "firebase/firestore";
+import { arrayUnion, doc, getDoc, getFirestore, updateDoc } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 import { getMessaging, getToken, isSupported, onMessage } from "firebase/messaging";
 
@@ -59,9 +59,18 @@ export const registerPushNotifications = async (uid) => {
   }
 };
 
-export const sendPushAlert = async ({ recipientUid, title, body, url = "/chat" }) => {
+// category: "messages" | "calls" | "reels" | "activity"
+export const sendPushAlert = async ({ recipientUid, title, body, url = "/chat", category = "messages" }) => {
   if (!recipientUid) return;
   try {
+    const userSnap = await getDoc(doc(firestore, "users", recipientUid));
+    if (userSnap.exists()) {
+      const prefs = userSnap.data().notifPrefs || {};
+      if (prefs[category] === false) {
+        return; // User turned OFF this notification category
+      }
+    }
+
     await fetch("/api/send-notification", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
