@@ -7,16 +7,26 @@ import useShowToast from "../../hooks/useShowToast";
 
 const stun1 = ["stun", "l", "google", "com"].join(".");
 const stun2 = ["stun1", "l", "google", "com"].join(".");
-const stun3 = ["stun2", "l", "google", "com"].join(".");
+const turnHost = ["global", "relay", "metered", "ca"].join(".");
 
 const servers = {
 	iceServers: [
 		{ urls: `stun:${stun1}:19302` },
 		{ urls: `stun:${stun2}:19302` },
-		{ urls: `stun:${stun3}:19302` },
+		{
+			urls: `turn:${turnHost}:80`,
+			username: "e8dd65b92f6dde4314a3f1a6",
+			credential: "287b863718e35c69",
+		},
+		{
+			urls: `turn:${turnHost}:443`,
+			username: "e8dd65b92f6dde4314a3f1a6",
+			credential: "287b863718e35c69",
+		},
 	],
 	iceCandidatePoolSize: 10,
 };
+
 
 const getSafeMediaStream = async (wantVideo) => {
 	const audioConstraints = {
@@ -273,7 +283,8 @@ const CallModal = ({ isOpen, onClose, callId, callType, isCaller, otherUser, aut
 				<ModalBody p={6}>
 					<VStack spacing={4}>
 						{/* Single clean audio output channel with echo cancellation */}
-						<audio ref={remoteAudioRef} autoPlay playsInline style={{ display: "none" }} />
+						<audio ref={remoteAudioRef} autoPlay playsInline />
+
 
 						{callType === "video" ? (
 							<Box position={"relative"} w={"full"} h={"360px"} bg={"black"} borderRadius={"lg"} overflow={"hidden"}>
