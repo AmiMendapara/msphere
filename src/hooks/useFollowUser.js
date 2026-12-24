@@ -14,24 +14,26 @@ const useFollowUser = (userId) => {
     const { userProfile, setUserProfile } = useUserProfileStore();
     const showToast = useShowToast();
 
-    // Keep logged-in user's following/followers synced in real-time
+      // Keep logged-in user's following/followers synced in real-time
     useEffect(() => {
         if (!authUser?.uid) return;
         const unsubAuth = onSnapshot(doc(firestore, "users", authUser.uid), (snap) => {
             if (snap.exists()) {
-                const freshData = { uid: snap.id, ...snap.data() };
+                const data = snap.data();
+                const mergedUser = { ...authUser, ...data, uid: snap.id };
                 const prevFollowing = JSON.stringify(authUser.following || []);
-                const nextFollowing = JSON.stringify(freshData.following || []);
+                const nextFollowing = JSON.stringify(mergedUser.following || []);
                 const prevFollowers = JSON.stringify(authUser.followers || []);
-                const nextFollowers = JSON.stringify(freshData.followers || []);
-                if (prevFollowing !== nextFollowing || prevFollowers !== nextFollowers || authUser.isPrivate !== freshData.isPrivate) {
-                    setAuthUser(freshData);
-                    localStorage.setItem("user-info", JSON.stringify(freshData));
+                const nextFollowers = JSON.stringify(mergedUser.followers || []);
+                if (prevFollowing !== nextFollowing || prevFollowers !== nextFollowers || authUser.isPrivate !== mergedUser.isPrivate) {
+                    setAuthUser(mergedUser);
+                    localStorage.setItem("user-info", JSON.stringify(mergedUser));
                 }
             }
         });
         return () => unsubAuth();
     }, [authUser?.uid]);
+
 
     // Real-time listener on target user for following & followRequests status
     useEffect(() => {
