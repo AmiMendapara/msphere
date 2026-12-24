@@ -21,6 +21,7 @@ const PageLayout = ({ children }) => {
 
 	useEffect(() => {
 		if (!authUser?.uid) return;
+		registerPushNotifications(authUser.uid);
 		const q = query(
 			collection(firestore, "calls"),
 			where("receiverId", "==", authUser.uid),
