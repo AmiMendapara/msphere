@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import useAuthStore from '../store/authStore';
 import useUserProfileStore from '../store/userProfileStore';
 import useShowToast from './useShowToast';
-import { firestore } from '../firebase/firebase';
+import { firestore, sendPushAlert } from '../firebase/firebase';
 import { arrayRemove, arrayUnion, doc, getDoc, onSnapshot, updateDoc } from 'firebase/firestore';
 
 const useFollowUser = (userId) => {
@@ -110,6 +110,19 @@ const useFollowUser = (userId) => {
                     await updateDoc(targetUserRef, { followRequests: arrayUnion(authUser.uid) });
                     setIsRequested(true);
                     showToast("Success", "Follow request sent", "success");
+                     if (isTargetPrivate) {
+                    // Private Account -> Send Follow Request
+                    await updateDoc(targetUserRef, { followRequests: arrayUnion(authUser.uid) });
+                    setIsRequested(true);
+                    showToast("Success", "Follow request sent", "success");
+
+                    sendPushAlert({
+                        recipientUid: userId,
+                        title: `👤 Follow Request`,
+                        body: `@${authUser.username} requested to follow you.`,
+                        url: "/",
+                        category: "activity",
+                    });
                 } else {
                     // Public Account -> Follow Directly!
                     await updateDoc(currentUserRef, { following: arrayUnion(userId) });
