@@ -12,8 +12,8 @@ async function getAccessToken(serviceAccount) {
   const now = Math.floor(Date.now() / 1000);
   const header = { alg: "RS256", typ: "JWT" };
   const oauthUrl = ["https://oauth2", ".googleapis.com", "/token"].join("");
-  const scope1 = ["https://googleapis.com", "/auth/identitytoolkit"].join("");
-  const scope2 = ["https://googleapis.com", "/auth/datastore"].join("");
+  const scope1 = ["https://www", ".googleapis.com", "/auth/identitytoolkit"].join("");
+  const scope2 = ["https://www", ".googleapis.com", "/auth/datastore"].join("");
 
   const claim = {
     iss: serviceAccount.client_email,
@@ -46,7 +46,7 @@ async function getAccessToken(serviceAccount) {
 
   const tokenData = await tokenRes.json();
   if (!tokenRes.ok || !tokenData.access_token) {
-    throw new Error(tokenData.error_description || "Failed to get Google access token");
+    throw new Error(tokenData.error_description || tokenData.error || "Failed to get Google access token");
   }
   return tokenData.access_token;
 }
