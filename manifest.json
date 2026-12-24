@@ -1,26 +1,23 @@
 {
   "name": "MSphere",
   "short_name": "MSphere",
-  "description": "MSphere - Connect, Share Stories, Reels & Live Calls",
-  "start_url": "/insta-clone/",
-  "scope": "/insta-clone/",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
   "background_color": "#000000",
   "theme_color": "#000000",
   "icons": [
     {
-      "src": "/insta-clone/icon-192.png",
+      "src": "/am-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any"
+      "purpose": "any maskable"
     },
     {
-      "src": "/insta-clone/icon-512.png",
+      "src": "/am-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any"
+      "purpose": "any maskable"
     }
   ]
 }
-
