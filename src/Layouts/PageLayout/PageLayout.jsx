@@ -4,7 +4,7 @@ import { useLocation } from "react-router-dom";
 import { useAuthState } from "react-firebase-hooks/auth";
 import { auth, firestore, registerPushNotifications } from "../../firebase/firebase";
 import Navbar from "../../components/Navbar/Navbar";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { collection, deleteDoc, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
 import useAuthStore from "../../store/authStore";
 import CallModal from "../../components/Chat/CallModal";
@@ -18,6 +18,52 @@ const PageLayout = ({ children }) => {
 
 	const [incomingCall, setIncomingCall] = useState(null);
 	const [activeCall, setActiveCall] = useState(null);
+	const ringTimerRef = useRef(null);
+
+	// Smooth phone ringtone generator using Web Audio API
+	const startRingtone = () => {
+		try {
+			const AudioCtx = window.AudioContext || window.webkitAudioContext;
+			if (!AudioCtx) return;
+			const playTone = () => {
+				const ctx = new AudioCtx();
+				const osc1 = ctx.createOscillator();
+				const osc2 = ctx.createOscillator();
+				const gain = ctx.createGain();
+				osc1.type = "sine";
+				osc2.type = "sine";
+				osc1.frequency.setValueAtTime(440, ctx.currentTime);
+				osc2.frequency.setValueAtTime(480, ctx.currentTime);
+				gain.gain.setValueAtTime(0.08, ctx.currentTime);
+				gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.1);
+				osc1.connect(gain);
+				osc2.connect(gain);
+				gain.connect(ctx.destination);
+				osc1.start();
+				osc2.start();
+				osc1.stop(ctx.currentTime + 1.1);
+				osc2.stop(ctx.currentTime + 1.1);
+			};
+			playTone();
+			ringTimerRef.current = setInterval(playTone, 2200);
+		} catch (e) {}
+	};
+
+	const stopRingtone = () => {
+		if (ringTimerRef.current) {
+			clearInterval(ringTimerRef.current);
+			ringTimerRef.current = null;
+		}
+	};
+
+	useEffect(() => {
+		if (incomingCall && !activeCall && authUser?.notifPrefs?.calls !== false) {
+			startRingtone();
+		} else {
+			stopRingtone();
+		}
+		return () => stopRingtone();
+	}, [incomingCall, activeCall, authUser?.notifPrefs?.calls]);
 
 	useEffect(() => {
 		if (!authUser?.uid) return;
@@ -39,6 +85,7 @@ const PageLayout = ({ children }) => {
 	}, [authUser?.uid]);
 
 	const acceptIncomingCall = () => {
+		stopRingtone();
 		if (!incomingCall) return;
 		setActiveCall({
 			callId: incomingCall.id,
@@ -54,6 +101,7 @@ const PageLayout = ({ children }) => {
 	};
 
 	const declineIncomingCall = async () => {
+		stopRingtone();
 		if (!incomingCall) return;
 		try {
 			await updateDoc(doc(firestore, "calls", incomingCall.id), { status: "ended" });
@@ -67,7 +115,6 @@ const PageLayout = ({ children }) => {
 
 	return (
 		<Flex flexDir={canRenderNavbar ? "column" : "row"}>
-			{/* Global Incoming Call Popup on EVERY page */}
 			{incomingCall && !activeCall && (
 				<Flex
 					position={"fixed"}
@@ -119,17 +166,14 @@ const PageLayout = ({ children }) => {
 				/>
 			)}
 
-			{/* sidebar on the left */}
 			{canRenderSidebar ? (
 				<Box w={{ base: "0px", md: "240px" }}>
 					<Sidebar />
 				</Box>
 			) : null}
 
-			{/* Navbar */}
 			{canRenderNavbar ? <Navbar /> : null}
 
-			{/* the page content on the right */}
 			<Box
 				flex={1}
 				w={{ base: "100%", md: "calc(100% - 240px)" }}
