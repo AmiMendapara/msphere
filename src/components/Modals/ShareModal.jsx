@@ -19,7 +19,7 @@ import {
 } from "@chakra-ui/react";
 import { useEffect, useState } from "react";
 import { addDoc, arrayUnion, collection, doc, getDocs, query, setDoc, where } from "firebase/firestore";
-import { firestore } from "../../firebase/firebase";
+import { firestore, sendPushAlert } from "../../firebase/firebase";
 import useAuthStore from "../../store/authStore";
 import useShowToast from "../../hooks/useShowToast";
 
@@ -67,7 +67,8 @@ const ShareModal = ({ isOpen, onClose, sharedItem }) => {
 		if (!selectedUids.length || !sharedItem || isSending) return;
 		setIsSending(true);
 		try {
-			const label = sharedItem.type === "reel" ? "Shared a reel" : "Shared a post";
+			const isReel = sharedItem.type === "reel";
+			const label = isReel ? "Shared a reel" : "Shared a post";
 			for (const targetUid of selectedUids) {
 				const convId = authUser.uid < targetUid ? `${authUser.uid}_${targetUid}` : `${targetUid}_${authUser.uid}`;
 				await setDoc(
@@ -88,6 +89,14 @@ const ShareModal = ({ isOpen, onClose, sharedItem }) => {
 					sharedMedia: sharedItem,
 					createdAt: Date.now(),
 					seen: false,
+				});
+
+				sendPushAlert({
+					recipientUid: targetUid,
+					title: `${isReel ? "🎬 Reel" : "🖼️ Post"} from @${authUser.username}`,
+					body: note.trim() || `${authUser.username} ${label.toLowerCase()} with you`,
+					url: "/chat",
+					category: "reels",
 				});
 			}
 			showToast("Sent!", `Shared with ${selectedUids.length} friend(s)!`, "success");
