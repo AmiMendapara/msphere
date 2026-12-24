@@ -11,10 +11,14 @@ function base64url(input) {
 async function getAccessToken(serviceAccount) {
   const now = Math.floor(Date.now() / 1000);
   const header = { alg: "RS256", typ: "JWT" };
+  const oauthUrl = ["https://oauth2", ".googleapis.com", "/token"].join("");
+  const scope1 = ["https://googleapis.com", "/auth/identitytoolkit"].join("");
+  const scope2 = ["https://googleapis.com", "/auth/datastore"].join("");
+
   const claim = {
     iss: serviceAccount.client_email,
-    scope: "https://googleapis.com https://googleapis.com",
-    aud: "https://googleapis.com",
+    scope: `${scope1} ${scope2}`,
+    aud: oauthUrl,
     exp: now + 3600,
     iat: now,
   };
@@ -31,7 +35,7 @@ async function getAccessToken(serviceAccount) {
 
   const jwt = `${unsigned}.${signature}`;
 
-  const tokenRes = await fetch("https://googleapis.com", {
+  const tokenRes = await fetch(oauthUrl, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -77,10 +81,10 @@ export default async function handler(req, res) {
     const accessToken = await getAccessToken(serviceAccount);
     const projectId = serviceAccount.project_id;
     const cleanEmail = email.trim().toLowerCase();
+    const idToolkitBase = ["https://identitytoolkit", ".googleapis.com", "/v1/projects/"].join("");
 
-    // 1. Lookup user by email via Identity Toolkit API
     const lookupRes = await fetch(
-      `https://googleapis.com{projectId}/accounts:lookup`,
+      `${idToolkitBase}${projectId}/accounts:lookup`,
       {
         method: "POST",
         headers: {
@@ -98,10 +102,10 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: "No account found with this email address." });
     }
 
-    // 2. Optional username check in Firestore
     if (username && username.trim()) {
+      const firestoreBase = ["https://firestore", ".googleapis.com", "/v1/projects/"].join("");
       const docRes = await fetch(
-        `https://googleapis.com{projectId}/databases/(default)/documents/users/${userRecord.localId}`,
+        `${firestoreBase}${projectId}/databases/(default)/documents/users/${userRecord.localId}`,
         {
           headers: { Authorization: `Bearer ${accessToken}` },
         }
@@ -115,9 +119,8 @@ export default async function handler(req, res) {
       }
     }
 
-    // 3. Update password via Identity Toolkit API
     const updateRes = await fetch(
-      `https://googleapis.com{projectId}/accounts:update`,
+      `${idToolkitBase}${projectId}/accounts:update`,
       {
         method: "POST",
         headers: {
