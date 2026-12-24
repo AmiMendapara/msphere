@@ -41,10 +41,14 @@ const ProfilePosts = ({ activeTab = "posts" }) => {
           fetched.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
           setTabPosts(fetched);
         } else if (activeTab === "likes") {
-          const q = query(collection(firestore, "posts"), where("likes", "array-contains", userProfile.uid));
-          const snap = await getDocs(q);
+          const snap = await getDocs(collection(firestore, "posts"));
           const fetched = [];
-          snap.forEach((d) => fetched.push({ id: d.id, ...d.data() }));
+          snap.forEach((d) => {
+            const data = d.data();
+            if (Array.isArray(data.likes) && data.likes.includes(userProfile.uid)) {
+              fetched.push({ id: d.id, ...data });
+            }
+          });
           fetched.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
           setTabPosts(fetched);
         }
