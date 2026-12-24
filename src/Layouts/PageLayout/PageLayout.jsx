@@ -2,7 +2,7 @@ import { Avatar, Box, Button, Flex, Spinner, Text, VStack } from "@chakra-ui/rea
 import Sidebar from "../../components/Sidebar/Sidebar";
 import { useLocation } from "react-router-dom";
 import { useAuthState } from "react-firebase-hooks/auth";
-import { auth, firestore } from "../../firebase/firebase";
+import { auth, firestore, registerPushNotifications } from "../../firebase/firebase";
 import Navbar from "../../components/Navbar/Navbar";
 import { useEffect, useState } from "react";
 import { collection, deleteDoc, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
