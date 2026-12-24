@@ -43,7 +43,8 @@ const useEditProfile = () => {
         ...authUser,
         fullName: inputs.fullName || authUser.fullName,
         username: inputs.username || authUser.username,
-        bio: inputs.bio || authUser.bio,
+        bio: inputs.bio !== undefined ? inputs.bio : authUser.bio,
+        isPrivate: typeof inputs.isPrivate === "boolean" ? inputs.isPrivate : Boolean(authUser.isPrivate),
         profilePicURL: URL || authUser.profilePicURL,
       };
 

@@ -1,7 +1,7 @@
 import { Avatar, AvatarBadge, Box, Button, CloseButton, Flex, IconButton, Image, Input, Modal, ModalBody, ModalCloseButton, ModalContent, ModalHeader, ModalOverlay, Spinner, Text, VStack } from "@chakra-ui/react";
 import { useEffect, useRef, useState } from "react";
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
-import { firestore } from "../../firebase/firebase";
+import { firestore, registerPushNotifications, sendPushAlert } from "../../firebase/firebase";
 import useAuthStore from "../../store/authStore";
 import useShowToast from "../../hooks/useShowToast";
 import { BsCameraVideo, BsChevronLeft, BsChevronRight, BsHeart, BsHeartFill, BsImage, BsPaperclip, BsPlayFill, BsPlusLg, BsSearch, BsSend, BsTelephone, BsTv } from "react-icons/bs";
@@ -121,6 +121,9 @@ const ChatPage = () => {
 		updateHeartbeat();
 		const hbTimer = setInterval(updateHeartbeat, 30000);
 		return () => clearInterval(hbTimer);
+	}, [authUser?.uid]);
+	useEffect(() => {
+		if (authUser?.uid) registerPushNotifications(authUser.uid);
 	}, [authUser?.uid]);
 
 	useEffect(() => {
@@ -483,6 +486,13 @@ const ChatPage = () => {
 			await addDoc(collection(firestore, "conversations", convId, "messages"), {
 				senderId: authUser.uid, text: text.trim(), attachment: finalAttachment, createdAt: Date.now(), seen: false,
 			});
+			   	sendPushAlert({
+   		recipientUid: selectedUser.uid,
+   		title: `New message from @${authUser.username}`,
+   		body: text.trim() || `Sent a ${attachment?.type || "media"}`,
+   		url: "/chat",
+   	});
+
 			setText("");
 			setAttachment(null);
 		} catch (error) { showToast("Error", error.message, "error"); } finally { setIsSending(false); }
@@ -514,6 +524,13 @@ const ChatPage = () => {
 		if (!selectedUser) return;
 		const newCallId = `${authUser.uid}_${selectedUser.uid}_${Date.now()}`;
 		setActiveCall({ callId: newCallId, callType: type, isCaller: true, otherUser: selectedUser });
+		   sendPushAlert({
+   	recipientUid: selectedUser.uid,
+   	title: `Incoming ${type === "video" ? "Video" : "Audio"} Call 📞`,
+   	body: `@${authUser.username} is calling you on MSphere...`,
+   	url: "/chat",
+   });
+
 	};
 
 	const acceptIncomingCall = () => {
