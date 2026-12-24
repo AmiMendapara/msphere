@@ -15,6 +15,7 @@
     "@emotion/react": "^11.11.4",
     "@emotion/styled": "^11.11.5",
     "firebase": "^10.10.0",
+    "firebase-admin": "^14.7.0",
     "framer-motion": "^11.0.24",
     "i": "^0.3.7",
     "npm": "^10.5.1",
