@@ -248,8 +248,20 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 			const [selectedLyricIdx, setSelectedLyricIdx] = useState(0);
 
 	const [currentPlaybackSec, setCurrentPlaybackSec] = useState(0);
+		const getActiveLyricIndex = (sec) => {
+		if (!songLyrics.length) return 0;
+		const effectiveTime = (songLyrics[0]?.time || 0) + sec;
+		let activeIdx = 0;
+		for (let i = 0; i < songLyrics.length; i++) {
+			if (songLyrics[i].time <= effectiveTime) activeIdx = i;
+			else break;
+		}
+		return activeIdx;
+	};
+	const liveLyricIdx = getActiveLyricIndex(currentPlaybackSec || songStartSec);
 
-					const fetchSongLyrics = async (trackName, artistName) => {
+
+						const fetchSongLyrics = async (trackName, artistName) => {
 		setSongLyrics([]);
 		try {
 			const cleanTitle = trackName.replace(/\(.*?\)|\[.*?\]|-.*$/g, "").trim();
@@ -259,19 +271,36 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 			const res = await fetch(url);
 			if (!res.ok) return;
 			const data = await res.json();
-			const raw = data?.plainLyrics || data?.syncedLyrics || "";
+
+			if (data?.syncedLyrics) {
+				const parsed = [];
+				data.syncedLyrics.split("\n").forEach((line) => {
+					const match = line.match(/\[(\d+):(\d+(?:\.\d+)?)\](.*)/);
+					if (match && match[3].trim()) {
+						const sec = parseInt(match[1], 10) * 60 + parseFloat(match[2]);
+						parsed.push({ time: sec, text: match[3].trim() });
+					}
+				});
+				if (parsed.length > 0) {
+					setSongLyrics(parsed);
+					return;
+				}
+			}
+
+			const raw = data?.plainLyrics || "";
 			if (raw) {
 				const allLines = raw
 					.split("\n")
 					.map((l) => l.replace(/\[.*?\]/g, "").trim())
-					.filter((l) => l.length > 2);
-				const midStart = allLines.length > 8 ? Math.floor(allLines.length * 0.25) : 0;
-				setSongLyrics(allLines.slice(midStart, midStart + 15));
+					.filter((l) => l.length > 2)
+					.map((text, idx) => ({ time: idx * 2.5, text }));
+				setSongLyrics(allLines);
 			}
 		} catch (e) {
 			setSongLyrics([]);
 		}
 	};
+
 
 
 
@@ -545,7 +574,9 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
  			songClipLen,
  			musicStyle,
  			musicColor: MUSIC_COLORS[musicColorIdx],
- 			songLyrics: songLyrics.slice(selectedLyricIdx),
+ 			 			songLyrics: songLyrics,
+ 			lyricBaseOffset: songLyrics[0]?.time || 0,
+
 
 				showMusicBadge: musicStyle !== 0,
 
@@ -748,22 +779,21 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 								}}
 								
 							/>
-						)}
-{selectedSong && musicStyle !== 0 && (
+						)}{selectedSong && musicStyle !== 0 && (
 							<Box position={"absolute"} left={`${pos.music.x}%`} top={`${pos.music.y}%`} transform={"translate(-50%, -50%)"} cursor={"grab"} zIndex={10} color={MUSIC_COLORS[musicColorIdx]} onMouseDown={() => setDragKey("music")} onTouchStart={() => setDragKey("music")}>
 								{musicStyle === 1 && (
 									<Text fontSize={"lg"} fontWeight={"900"} textAlign={"center"} textShadow={"0 2px 10px rgba(0,0,0,0.9)"} px={4}>
 										{songLyrics.length > 0
-											? songLyrics[Math.floor(selectedLyricIdx) % songLyrics.length]
+											? songLyrics[liveLyricIdx]?.text
 											: selectedSong.name}
 									</Text>
 								)}
 								{musicStyle === 2 && (
 									<Box bg={"blackAlpha.750"} px={3.5} py={2.5} borderRadius={"lg"} textAlign={"left"} maxW={"240px"}>
 										{songLyrics.length > 0 ? (
-											songLyrics.slice(Math.floor(selectedLyricIdx) % songLyrics.length, (Math.floor(selectedLyricIdx) % songLyrics.length) + 3).map((line, i) => (
+											songLyrics.slice(liveLyricIdx, liveLyricIdx + 3).map((line, i) => (
 												<Text key={i} fontSize={i === 0 ? "sm" : "xs"} fontWeight={i === 0 ? "900" : "600"} opacity={i === 0 ? 1 : 0.65} lineHeight={"1.3"}>
-													{line}
+													{line.text}
 												</Text>
 											))
 										) : (
@@ -777,10 +807,10 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 								{musicStyle === 3 && (
 									<VStack spacing={0.5} fontFamily={"'Courier New', monospace"} textAlign={"center"} maxW={"240px"}>
 										<Text fontSize={"sm"} fontWeight={"800"} bg={"blackAlpha.800"} px={2.5} py={0.5} borderRadius={"sm"}>
-											{songLyrics.length > 0 ? songLyrics[Math.floor(selectedLyricIdx) % songLyrics.length] : selectedSong.name}
+											{songLyrics.length > 0 ? songLyrics[liveLyricIdx]?.text : selectedSong.name}
 										</Text>
 										<Text fontSize={"xs"} bg={"blackAlpha.800"} px={2} opacity={0.85}>
-											{songLyrics.length > 1 ? songLyrics[(Math.floor(selectedLyricIdx) + 1) % songLyrics.length] : selectedSong.artist}
+											{songLyrics.length > 1 ? (songLyrics[liveLyricIdx + 1]?.text || "") : selectedSong.artist}
 										</Text>
 									</VStack>
 								)}

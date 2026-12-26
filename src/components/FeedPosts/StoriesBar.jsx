@@ -628,58 +628,73 @@ const StoriesBar = () => {
 								)}
 
 								{activeStory.drawingURL && <Image src={activeStory.drawingURL} position={"absolute"} inset={0} w={"100%"} h={"100%"} pointerEvents={"none"} zIndex={2} />}
+								{(() => {
+									const lyricsArr = Array.isArray(activeStory.songLyrics) ? activeStory.songLyrics : [];
+									const isSyncedObj = lyricsArr.length > 0 && typeof lyricsArr[0] === "object";
+									let vLyricIdx = 0;
+									if (isSyncedObj) {
+										const targetT = (activeStory.lyricBaseOffset || 0) + viewerSongSec;
+										for (let i = 0; i < lyricsArr.length; i++) {
+											if (lyricsArr[i].time <= targetT) vLyricIdx = i;
+											else break;
+										}
+									} else if (lyricsArr.length > 0) {
+										vLyricIdx = Math.floor(viewerSongSec / 2) % lyricsArr.length;
+									}
+									const getLineText = (item) => (typeof item === "object" ? item?.text : item) || "";
 
-								{activeStory.songName && activeStory.musicStyle !== 0 && activeStory.showMusicBadge !== false && (
-									<Box position={"absolute"} left={`${vPos.music?.x ?? 46}%`} top={`${vPos.music?.y ?? 26}%`} transform={"translate(-50%, -50%)"} zIndex={3} color={activeStory.musicColor || "#FFFFFF"}>
-										{activeStory.musicStyle === 1 && (
-											<Text fontSize={"lg"} fontWeight={"900"} textAlign={"center"} textShadow={"0 2px 10px rgba(0,0,0,0.9)"} px={4}>
-												{Array.isArray(activeStory.songLyrics) && activeStory.songLyrics.length > 0
-													? activeStory.songLyrics[Math.floor(viewerSongSec / 2) % activeStory.songLyrics.length]
-													: activeStory.songName}
-											</Text>
-										)}
-										{activeStory.musicStyle === 2 && (
-											<Box bg={"blackAlpha.750"} px={3.5} py={2.5} borderRadius={"lg"} textAlign={"left"} maxW={"240px"}>
-												{Array.isArray(activeStory.songLyrics) && activeStory.songLyrics.length > 0 ? (
-													activeStory.songLyrics.slice(Math.floor(viewerSongSec / 2) % activeStory.songLyrics.length, (Math.floor(viewerSongSec / 2) % activeStory.songLyrics.length) + 3).map((line, i) => (
-														<Text key={i} fontSize={i === 0 ? "sm" : "xs"} fontWeight={i === 0 ? "900" : "600"} opacity={i === 0 ? 1 : 0.65} lineHeight={"1.3"}>
-															{line}
-														</Text>
-													))
-												) : (
-													<>
-														<Text fontSize={"md"} fontWeight={"900"} lineHeight={"1.2"}>{activeStory.songName}</Text>
-														{activeStory.songArtist && <Text fontSize={"xs"} opacity={0.85} mt={0.5}>♪ {activeStory.songArtist}</Text>}
-													</>
-												)}
-											</Box>
-										)}
-										{activeStory.musicStyle === 3 && (
-											<VStack spacing={0.5} fontFamily={"'Courier New', monospace"} textAlign={"center"} maxW={"240px"}>
-												<Text fontSize={"sm"} fontWeight={"800"} bg={"blackAlpha.800"} px={2.5} py={0.5} borderRadius={"sm"}>
-													{Array.isArray(activeStory.songLyrics) && activeStory.songLyrics.length > 0 ? activeStory.songLyrics[Math.floor(viewerSongSec / 2) % activeStory.songLyrics.length] : activeStory.songName}
+									return activeStory.songName && activeStory.musicStyle !== 0 && activeStory.showMusicBadge !== false && (
+										<Box position={"absolute"} left={`${vPos.music?.x ?? 46}%`} top={`${vPos.music?.y ?? 26}%`} transform={"translate(-50%, -50%)"} zIndex={3} color={activeStory.musicColor || "#FFFFFF"}>
+											{activeStory.musicStyle === 1 && (
+												<Text fontSize={"lg"} fontWeight={"900"} textAlign={"center"} textShadow={"0 2px 10px rgba(0,0,0,0.9)"} px={4}>
+													{lyricsArr.length > 0 ? getLineText(lyricsArr[vLyricIdx]) : activeStory.songName}
 												</Text>
-												<Text fontSize={"xs"} bg={"blackAlpha.800"} px={2} opacity={0.85}>
-													{Array.isArray(activeStory.songLyrics) && activeStory.songLyrics.length > 1 ? activeStory.songLyrics[(Math.floor(viewerSongSec / 2) + 1) % activeStory.songLyrics.length] : (activeStory.songArtist || "")}
-												</Text>
-											</VStack>
-										)}
-										{activeStory.musicStyle === 4 && (
-											<Badge bg={"white"} color={"black"} px={3} py={1} borderRadius={"md"} fontSize={"xs"} fontWeight={"800"}>
-												{activeStory.songName}
-											</Badge>
-										)}
-										{(activeStory.musicStyle === 5 || !activeStory.musicStyle) && (
-											<Flex bg={"blackAlpha.800"} border={"1px solid"} borderColor={"whiteAlpha.300"} p={2} borderRadius={"xl"} align={"center"} gap={2.5} maxW={"200px"}>
-												{activeStory.songArt ? <Image src={activeStory.songArt} boxSize={"34px"} borderRadius={"md"} /> : <BsMusicNoteBeamed size={20} color='#38BDF8' />}
-												<Box overflow={"hidden"}>
-													<Text fontSize={"xs"} fontWeight={"bold"} noOfLines={1}>{activeStory.songName}</Text>
-													{activeStory.songArtist && <Text fontSize={"10px"} color={"gray.300"} noOfLines={1}>{activeStory.songArtist}</Text>}
+											)}
+											{activeStory.musicStyle === 2 && (
+												<Box bg={"blackAlpha.750"} px={3.5} py={2.5} borderRadius={"lg"} textAlign={"left"} maxW={"240px"}>
+													{lyricsArr.length > 0 ? (
+														lyricsArr.slice(vLyricIdx, vLyricIdx + 3).map((line, i) => (
+															<Text key={i} fontSize={i === 0 ? "sm" : "xs"} fontWeight={i === 0 ? "900" : "600"} opacity={i === 0 ? 1 : 0.65} lineHeight={"1.3"}>
+																{getLineText(line)}
+															</Text>
+														))
+													) : (
+														<>
+															<Text fontSize={"md"} fontWeight={"900"} lineHeight={"1.2"}>{activeStory.songName}</Text>
+															{activeStory.songArtist && <Text fontSize={"xs"} opacity={0.85} mt={0.5}>♪ {activeStory.songArtist}</Text>}
+														</>
+													)}
 												</Box>
-											</Flex>
-										)}
-									</Box>
-								)}
+											)}
+											{activeStory.musicStyle === 3 && (
+												<VStack spacing={0.5} fontFamily={"'Courier New', monospace"} textAlign={"center"} maxW={"240px"}>
+													<Text fontSize={"sm"} fontWeight={"800"} bg={"blackAlpha.800"} px={2.5} py={0.5} borderRadius={"sm"}>
+														{lyricsArr.length > 0 ? getLineText(lyricsArr[vLyricIdx]) : activeStory.songName}
+													</Text>
+													<Text fontSize={"xs"} bg={"blackAlpha.800"} px={2} opacity={0.85}>
+														{lyricsArr.length > 1 ? getLineText(lyricsArr[vLyricIdx + 1]) : (activeStory.songArtist || "")}
+													</Text>
+												</VStack>
+											)}
+											{activeStory.musicStyle === 4 && (
+												<Badge bg={"white"} color={"black"} px={3} py={1} borderRadius={"md"} fontSize={"xs"} fontWeight={"800"}>
+													{activeStory.songName}
+												</Badge>
+											)}
+											{(activeStory.musicStyle === 5 || !activeStory.musicStyle) && (
+												<Flex bg={"blackAlpha.800"} border={"1px solid"} borderColor={"whiteAlpha.300"} p={2} borderRadius={"xl"} align={"center"} gap={2.5} maxW={"200px"}>
+													{activeStory.songArt ? <Image src={activeStory.songArt} boxSize={"34px"} borderRadius={"md"} /> : <BsMusicNoteBeamed size={20} color='#38BDF8' />}
+													<Box overflow={"hidden"}>
+														<Text fontSize={"xs"} fontWeight={"bold"} noOfLines={1}>{activeStory.songName}</Text>
+														{activeStory.songArtist && <Text fontSize={"10px"} color={"gray.300"} noOfLines={1}>{activeStory.songArtist}</Text>}
+													</Box>
+												</Flex>
+											)}
+										</Box>
+									);
+								})()}
+
+								
 
 								{activeStory.gifURL && <Image src={activeStory.gifURL} position={"absolute"} left={`${vPos.sticker?.x ?? 75}%`} top={`${vPos.sticker?.y ?? 24}%`} transform={"translate(-50%, -50%)"} w={"80px"} h={"80px"} objectFit={"contain"} pointerEvents={"none"} zIndex={3} />}
 								{activeStory.snapProp && (
