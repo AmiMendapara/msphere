@@ -218,7 +218,10 @@ const ReelsPage = () => {
 		loadShorts(searchQuery.trim(), false);
 	};
 
-	const allReels = activeCategory === "Trending" ? [...userReels, ...feedReels] : feedReels;
+		const blockedList = Array.isArray(authUser?.blockedUsers) ? authUser.blockedUsers : [];
+	const filteredUserReels = userReels.filter((r) => !blockedList.includes(r.userId));
+	const allReels = activeCategory === "Trending" ? [...filteredUserReels, ...feedReels] : feedReels;
+
 
 	const handleSearchReelSongs = async () => {
 		if (!songQuery.trim()) return;
