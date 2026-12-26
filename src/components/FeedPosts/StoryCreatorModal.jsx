@@ -1201,7 +1201,7 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 											{songClipLen}
 										</Button>
 
-										<Box
+																				<Box
 											flex={1}
 											position={"relative"}
 											h={"38px"}
@@ -1210,39 +1210,36 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 											cursor={"ew-resize"}
 											onClick={(e) => {
 												const r = e.currentTarget.getBoundingClientRect();
-												const val = Math.min(25, Math.max(0, Math.round(((e.clientX - r.left) / r.width) * 25)));
+												const val = Math.min(180, Math.max(0, Math.round(((e.clientX - r.left) / r.width) * 180)));
 												setSongStartSec(val);
-												setSelectedLyricIdx(Math.floor(val / 2));
+												setCurrentPlaybackSec(val);
+												setLockedLyricLineIdx(null);
 												const a = previewAudioRef.current;
-												if (a) { a.currentTime = val; a.play().catch(() => {}); }
+												if (a && selectedSong.url) { a.currentTime = val; a.play().catch(() => {}); }
 											}}
 											onMouseMove={(e) => {
 												if (e.buttons !== 1) return;
 												const r = e.currentTarget.getBoundingClientRect();
-												const val = Math.min(25, Math.max(0, Math.round(((e.clientX - r.left) / r.width) * 25)));
+												const val = Math.min(180, Math.max(0, Math.round(((e.clientX - r.left) / r.width) * 180)));
 												setSongStartSec(val);
-												setSelectedLyricIdx(Math.floor(val / 2));
-												const a = previewAudioRef.current;
-												if (a) { a.currentTime = val; a.play().catch(() => {}); }
+												setCurrentPlaybackSec(val);
+												setLockedLyricLineIdx(null);
 											}}
 											onTouchMove={(e) => {
-												
 												const r = e.currentTarget.getBoundingClientRect();
-												const val = Math.min(25, Math.max(0, Math.round(((e.touches[0].clientX - r.left) / r.width) * 25)));
+												const val = Math.min(180, Math.max(0, Math.round(((e.touches[0].clientX - r.left) / r.width) * 180)));
 												setSongStartSec(val);
-												setSelectedLyricIdx(Math.floor(val / 2));
-												const a = previewAudioRef.current;
-												if (a) { a.currentTime = val; a.play().catch(() => {}); }
+												setCurrentPlaybackSec(val);
+												setLockedLyricLineIdx(null);
 											}}
-																						onMouseUp={() => {
+											onMouseUp={() => {
 												const a = previewAudioRef.current;
-												if (a) { a.currentTime = songStartSec; a.play().catch(() => {}); }
+												if (a && selectedSong.url) { a.currentTime = songStartSec; a.play().catch(() => {}); }
 											}}
-
 										>
 											<Flex gap={"3px"} w={"100%"} h={"28px"} align={"center"} justify={"space-between"} pointerEvents={"none"}>
 												{WAVE_BARS.map((h, idx) => {
-													const startIdx = Math.floor((songStartSec / 25) * 18);
+													const startIdx = Math.floor((songStartSec / 180) * 18);
 													const active = idx >= startIdx && idx <= startIdx + 5;
 													return (
 														<Box
@@ -1259,7 +1256,7 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 
 											<Box
 												position={"absolute"}
-												left={`${(songStartSec / 25) * 74}%`}
+												left={`${(songStartSec / 180) * 74}%`}
 												w={"62px"}
 												h={"36px"}
 												borderRadius={"lg"}
@@ -1270,21 +1267,25 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 											/>
 										</Box>
 
+
 										<Text fontSize={"11px"} fontWeight={"bold"} color={"white"} minW={"28px"} textAlign={"right"}>
 											{songStartSec}s
 										</Text>
 									</Flex>
 																											{songLyrics.length > 0 && (
 										<Box mt={2} p={2} bg={"whiteAlpha.100"} borderRadius={"lg"}>
-											<Flex justify={"space-between"} align={"center"} mb={1.5}>
+																						<Flex justify={"space-between"} align={"center"} mb={1.5}>
 												<Text fontSize={"10px"} color={"blue.300"} fontWeight={"bold"}>
 													👆 Tap the line currently playing to sync:
 												</Text>
 												<Flex gap={1}>
+													<Button size={"xs"} onClick={() => setSongStartSec((s) => Math.max(0, s - 1))}>-1s</Button>
+													<Button size={"xs"} onClick={() => setSongStartSec((s) => s + 1)}>+1s</Button>
 													<Button size={"xs"} onClick={() => setLockedLyricLineIdx((prev) => Math.max(0, (prev ?? liveLyricIdx) - 1))}>◀</Button>
 													<Button size={"xs"} onClick={() => setLockedLyricLineIdx((prev) => Math.min(songLyrics.length - 1, (prev ?? liveLyricIdx) + 1))}>▶</Button>
 												</Flex>
 											</Flex>
+
 											<VStack align={"stretch"} spacing={1} maxH={"78px"} overflowY={"auto"}>
 												{songLyrics.map((line, idx) => {
 													const isCurrentLine = idx === liveLyricIdx;

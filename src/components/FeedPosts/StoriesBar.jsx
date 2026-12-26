@@ -248,8 +248,8 @@ const StoriesBar = () => {
 	const activeGroup = activeGroupIdx !== null ? groupedStories[activeGroupIdx] : null;
 	const activeStory = activeGroup ? activeGroup.stories[activeStoryIdx] : null;
 
-	useEffect(() => {
-		if (!activeStory?.songURL) return;
+		useEffect(() => {
+		if (!activeStory?.songURL && !activeStory?.songYoutubeId) return;
 		const start = activeStory.songStartSec || 0;
 		const clipLen = activeStory.songClipLen || 15;
 		setViewerSongSec(start);
@@ -290,7 +290,8 @@ const StoriesBar = () => {
 			updateDoc(doc(firestore, "stories", activeStory.id), { views: arrayUnion(authUser.uid) }).catch(() => {});
 		}
 		if (replyText.trim().length > 0 || questionAnswer.trim().length > 0) return;
-		const step = activeStory.mediaType === "video" || activeStory.songURL ? 0.67 : 2;
+				const step = activeStory.mediaType === "video" || activeStory.songURL || activeStory.songYoutubeId ? 0.67 : 2;
+
 		const timer = setInterval(() => {
 			setProgress((prev) => {
 				if (prev >= 100) { handleNextStory(); setShowViewers(false); return 0; }
