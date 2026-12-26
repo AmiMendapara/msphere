@@ -245,23 +245,27 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 		const [songClipLen, setSongClipLen] = useState(15);
 	const [musicColorIdx, setMusicColorIdx] = useState(0);
 		const [songLyrics, setSongLyrics] = useState([]);
-			const [selectedLyricIdx, setSelectedLyricIdx] = useState(0);
-				const [lyricManualOffset, setLyricManualOffset] = useState(0);
-
-
+				const [selectedLyricIdx, setSelectedLyricIdx] = useState(0);
+	const [lockedLyricLineIdx, setLockedLyricLineIdx] = useState(null);
 	const [currentPlaybackSec, setCurrentPlaybackSec] = useState(0);
-			const getActiveLyricIndex = (sec) => {
+
+	const getActiveLyricIndex = (sec) => {
 		if (!songLyrics.length) return 0;
-		const effectiveTime = (songLyrics[0]?.time || 0) + sec;
-		let activeIdx = 0;
-		for (let i = 0; i < songLyrics.length; i++) {
-			if (songLyrics[i].time <= effectiveTime) activeIdx = i;
+		const baseLineIdx = lockedLyricLineIdx !== null ? lockedLyricLineIdx : 0;
+		const baseLineTime = songLyrics[baseLineIdx]?.time || 0;
+		const elapsedSinceStart = Math.max(0, sec - songStartSec);
+		const targetTime = baseLineTime + elapsedSinceStart;
+
+		let activeIdx = baseLineIdx;
+		for (let i = baseLineIdx; i < songLyrics.length; i++) {
+			if (songLyrics[i].time <= targetTime) activeIdx = i;
 			else break;
 		}
-		return Math.min(songLyrics.length - 1, Math.max(0, activeIdx + lyricManualOffset));
+		return Math.min(songLyrics.length - 1, Math.max(0, activeIdx));
 	};
 
-	const liveLyricIdx = getActiveLyricIndex(currentPlaybackSec || songStartSec);
+	const liveLyricIdx = getActiveLyricIndex(currentPlaybackSec);
+
 
 
 						const fetchSongLyrics = async (trackName, artistName) => {
@@ -577,8 +581,9 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
  			songClipLen,
  			musicStyle,
  			musicColor: MUSIC_COLORS[musicColorIdx],
- 			 			songLyrics: songLyrics,
- 			 			lyricBaseOffset: songLyrics[liveLyricIdx]?.time ? (songLyrics[liveLyricIdx].time - (currentPlaybackSec || songStartSec)) : (songLyrics[0]?.time || 0),
+ 			 			 			songLyrics: songLyrics,
+ 			lyricBaseOffset: (songLyrics[lockedLyricLineIdx ?? 0]?.time || 0) - songStartSec,
+
 
 
 
@@ -1238,17 +1243,48 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 											{songStartSec}s
 										</Text>
 									</Flex>
-																		{songLyrics.length > 0 && (
-										<Flex justify={"space-between"} align={"center"} mt={2} px={2} py={1} bg={"whiteAlpha.100"} borderRadius={"lg"}>
-											<Text fontSize={"11px"} color={"gray.300"} noOfLines={1} flex={1}>
-												🎤 {songLyrics[liveLyricIdx]?.text}
-											</Text>
-											<Flex gap={1} ml={2}>
-												<Button size={"xs"} onClick={() => setLyricManualOffset((o) => o - 1)}>◀ Prev</Button>
-												<Button size={"xs"} onClick={() => setLyricManualOffset((o) => o + 1)}>Next ▶</Button>
+																											{songLyrics.length > 0 && (
+										<Box mt={2} p={2} bg={"whiteAlpha.100"} borderRadius={"lg"}>
+											<Flex justify={"space-between"} align={"center"} mb={1.5}>
+												<Text fontSize={"10px"} color={"blue.300"} fontWeight={"bold"}>
+													👆 Tap the line currently playing to sync:
+												</Text>
+												<Flex gap={1}>
+													<Button size={"xs"} onClick={() => setLockedLyricLineIdx((prev) => Math.max(0, (prev ?? liveLyricIdx) - 1))}>◀</Button>
+													<Button size={"xs"} onClick={() => setLockedLyricLineIdx((prev) => Math.min(songLyrics.length - 1, (prev ?? liveLyricIdx) + 1))}>▶</Button>
+												</Flex>
 											</Flex>
-										</Flex>
+											<VStack align={"stretch"} spacing={1} maxH={"78px"} overflowY={"auto"}>
+												{songLyrics.map((line, idx) => {
+													const isCurrentLine = idx === liveLyricIdx;
+													return (
+														<Text
+															key={idx}
+															fontSize={"11px"}
+															px={2}
+															py={1}
+															borderRadius={"md"}
+															cursor={"pointer"}
+															bg={isCurrentLine ? "pink.600" : "blackAlpha.500"}
+															color={isCurrentLine ? "white" : "gray.300"}
+															fontWeight={isCurrentLine ? "bold" : "normal"}
+															onClick={() => {
+																setLockedLyricLineIdx(idx);
+																if (previewAudioRef.current) {
+																	previewAudioRef.current.currentTime = songStartSec;
+																	setCurrentPlaybackSec(songStartSec);
+																	previewAudioRef.current.play().catch(() => {});
+																}
+															}}
+														>
+															{line.text}
+														</Text>
+													);
+												})}
+											</VStack>
+										</Box>
 									)}
+
 
 								</Box>
 							)}
