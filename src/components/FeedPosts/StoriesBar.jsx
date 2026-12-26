@@ -185,9 +185,8 @@ const StoriesBar = () => {
 		let allUsersMap = {};
 		let latestStoriesDocs = new Array();
 
-		const rebuildStories = () => {
+				const rebuildStories = () => {
 			const blockedList = Array.isArray(authUser.blockedUsers) ? authUser.blockedUsers : [];
-			if (blockedList.includes(data.userId)) return;
 			const cutoff = Date.now() - 24 * 60 * 60 * 1000;
 			const followingList = Array.isArray(authUser.following) ? authUser.following : new Array();
 			const allowedIds = [authUser.uid, ...followingList];
@@ -195,6 +194,7 @@ const StoriesBar = () => {
 
 			latestStoriesDocs.forEach((data) => {
 				if ((data.createdAt || 0) <= cutoff || !allowedIds.includes(data.userId)) return;
+				if (blockedList.includes(data.userId)) return;
 
 				if (data.userId !== authUser.uid) {
 					const creator = allUsersMap[data.userId];
