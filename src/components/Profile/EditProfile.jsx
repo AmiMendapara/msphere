@@ -1,6 +1,5 @@
 import {
 	Avatar,
-	Box,
 	Button,
 	Center,
 	Flex,
@@ -15,8 +14,6 @@ import {
 	ModalHeader,
 	ModalOverlay,
 	Stack,
-	Switch,
-	Text,
 } from "@chakra-ui/react";
 import { useEffect, useRef, useState } from "react";
 import useAuthStore from "../../store/authStore";
@@ -30,7 +27,6 @@ const EditProfile = ({ isOpen, onClose }) => {
 		fullName: "",
 		username: "",
 		bio: "",
-		isPrivate: false,
 	});
 	const fileRef = useRef(null);
 	const { handleImageChange, selectedFile, setSelectedFile } = usePreviewImg();
@@ -43,7 +39,6 @@ const EditProfile = ({ isOpen, onClose }) => {
 				fullName: authUser.fullName || "",
 				username: authUser.username || "",
 				bio: authUser.bio || "",
-				isPrivate: Boolean(authUser.isPrivate),
 			});
 		}
 	}, [authUser, isOpen]);
@@ -118,31 +113,6 @@ const EditProfile = ({ isOpen, onClose }) => {
 									type={"text"}
 									value={inputs.bio}
 									onChange={(e) => setInputs({ ...inputs, bio: e.target.value })}
-								/>
-							</FormControl>
-
-							<FormControl
-								display='flex'
-								alignItems='center'
-								justifyContent='space-between'
-								bg={"whiteAlpha.100"}
-								p={3}
-								borderRadius={"md"}
-							>
-								<Box pr={3}>
-									<FormLabel mb='0' fontSize={"sm"} fontWeight={"bold"}>
-										{inputs.isPrivate ? "Private Account 🔒" : "Public Account 🌐"}
-									</FormLabel>
-									<Text fontSize={"xs"} color={"gray.400"}>
-										{inputs.isPrivate
-											? "Only your followers can see your posts and Explore hides your photos."
-											: "Anyone on MSphere can see your posts and find them in Explore."}
-									</Text>
-								</Box>
-								<Switch
-									colorScheme='blue'
-									isChecked={inputs.isPrivate}
-									onChange={(e) => setInputs({ ...inputs, isPrivate: e.target.checked })}
 								/>
 							</FormControl>
 
