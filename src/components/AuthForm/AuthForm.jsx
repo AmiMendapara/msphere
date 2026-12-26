@@ -23,7 +23,7 @@ const AuthForm = () => {
 					</Flex>
 					<GoogleAuth prefix={isLogin ? "Log in" : "Sign up"} />
 					<Text fontSize={"11px"} color={"gray.500"} textAlign={"center"} mt={2}>
-	MSphere — Educational React Project (Demo App)
+	Connect, Share & Vibe on MSphere ✨
 </Text>
 
 				</VStack>
