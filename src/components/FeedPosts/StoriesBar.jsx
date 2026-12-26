@@ -180,27 +180,35 @@ const StoriesBar = () => {
 		onAddOpen();
 	};
 
-	useEffect(() => {
-		const timer = setInterval(() => setClockTick((t) => t + 1), 1000);
-		return () => clearInterval(timer);
-	}, []);
-
-	useEffect(() => {
+		useEffect(() => {
 		if (!authUser) return;
-		const q = query(collection(firestore, "stories"));
-		const unsubscribe = onSnapshot(q, (snapshot) => {
+		let allUsersMap = {};
+		let latestStoriesDocs = new Array();
+
+		const rebuildStories = () => {
 			const cutoff = Date.now() - 24 * 60 * 60 * 1000;
-			const allowedIds = [authUser.uid, ...(Array.isArray(authUser.following) ? authUser.following : [])];
+			const followingList = Array.isArray(authUser.following) ? authUser.following : new Array();
+			const allowedIds = [authUser.uid, ...followingList];
 			const byUser = {};
 
-			snapshot.forEach((d) => {
-				const data = d.data();
-				if ((data.createdAt || 0) > cutoff && allowedIds.includes(data.userId)) {
-					if (!byUser[data.userId]) {
-						byUser[data.userId] = { userId: data.userId, username: data.username, profilePicURL: data.profilePicURL || "", stories: [] };
+			latestStoriesDocs.forEach((data) => {
+				if ((data.createdAt || 0) <= cutoff || !allowedIds.includes(data.userId)) return;
+
+				if (data.userId !== authUser.uid) {
+					const creator = allUsersMap[data.userId];
+					const sp = creator?.storyPrivacy;
+					if (sp?.mode === "hide" && Array.isArray(sp.hiddenFrom) && sp.hiddenFrom.includes(authUser.uid)) {
+						return;
 					}
-					byUser[data.userId].stories.push({ id: d.id, ...data });
+					if (sp?.mode === "only" && (!Array.isArray(sp.onlyShareWith) || !sp.onlyShareWith.includes(authUser.uid))) {
+						return;
+					}
 				}
+
+				if (!byUser[data.userId]) {
+					byUser[data.userId] = { userId: data.userId, username: data.username, profilePicURL: data.profilePicURL || "", stories: new Array() };
+				}
+				byUser[data.userId].stories.push(data);
 			});
 
 			const groups = Object.values(byUser).map((g) => {
@@ -209,9 +217,31 @@ const StoriesBar = () => {
 			});
 			groups.sort((a, b) => (a.userId === authUser.uid ? -1 : b.userId === authUser.uid ? 1 : 0));
 			setGroupedStories(groups);
+		};
+
+		const unsubUsers = onSnapshot(collection(firestore, "users"), (uSnap) => {
+			const map = {};
+			uSnap.forEach((uDoc) => {
+				map[uDoc.id] = uDoc.data();
+			});
+			allUsersMap = map;
+			rebuildStories();
 		});
-		return () => unsubscribe();
+
+		const q = query(collection(firestore, "stories"));
+		const unsubscribe = onSnapshot(q, (snapshot) => {
+			const docsArr = new Array();
+			snapshot.forEach((d) => docsArr.push({ id: d.id, ...d.data() }));
+			latestStoriesDocs = docsArr;
+			rebuildStories();
+		});
+
+		return () => {
+			unsubUsers();
+			unsubscribe();
+		};
 	}, [authUser]);
+
 
 	const activeGroup = activeGroupIdx !== null ? groupedStories[activeGroupIdx] : null;
 	const activeStory = activeGroup ? activeGroup.stories[activeStoryIdx] : null;
