@@ -3,6 +3,7 @@ import React from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { InstagramLogo, InstagramMobileLogo } from '../../assets/constants';
 import { BiLogOut } from 'react-icons/bi';
+import { BsGear } from 'react-icons/bs';
 import useLogout from '../../hooks/useLogout';
 import SidebarItems from './SidebarItems';
 import Home from './Home';
@@ -71,7 +72,7 @@ const Sidebar = () => {
 				</Flex>
 			</Box>
 
-			{/* MOBILE TOP BAR (Logo + Create + Notifications + Logout) */}
+			{/* MOBILE TOP BAR (Logo + Create + Notifications + Settings + Logout) */}
 			<Flex
 				display={{ base: "flex", md: "none" }}
 				position={"fixed"}
@@ -93,9 +94,22 @@ const Sidebar = () => {
 						MSphere
 					</Box>
 				</Link>
-				<Flex alignItems={"center"} gap={1}>
+				<Flex alignItems={"center"} gap={0.5}>
 					<CreatePost />
 					<Notifications />
+					<Flex
+						as={RouterLink}
+						to='/settings'
+						alignItems={"center"}
+						justifyContent={"center"}
+						p={2}
+						borderRadius={6}
+						_hover={{ bg: "whiteAlpha.200" }}
+						cursor={"pointer"}
+						title="Settings"
+					>
+						<BsGear size={21} />
+					</Flex>
 					<Flex
 						onClick={handleLogout}
 						alignItems={"center"}
@@ -106,12 +120,12 @@ const Sidebar = () => {
 						cursor={"pointer"}
 						title="Logout"
 					>
-						<BiLogOut size={23} />
+						<BiLogOut size={22} />
 					</Flex>
 				</Flex>
 			</Flex>
 
-			{/* MOBILE BOTTOM NAVIGATION BAR (Real Instagram Layout: Home, Reels, Messages, Search, Profile) */}
+			{/* MOBILE BOTTOM NAVIGATION BAR */}
 			<Flex
 				display={{ base: "flex", md: "none" }}
 				position={"fixed"}
