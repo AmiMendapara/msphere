@@ -1,5 +1,5 @@
 import { Box, Flex, Text } from '@chakra-ui/react';
-import { BsBookmark, BsGrid3X3, BsSuitHeart } from 'react-icons/bs';
+import { BsBookmark, BsGrid3X3, BsPersonSquare, BsSuitHeart } from 'react-icons/bs';
 import React from 'react';
 import useAuthStore from '../../store/authStore';
 import useUserProfileStore from '../../store/userProfileStore';
@@ -56,6 +56,21 @@ const ProfileTabs = ({ activeTab, setActiveTab }) => {
           <BsSuitHeart fontWeight={"bold"} />
         </Box>
         <Text fontSize={12} display={{ base: "none", sm: "block" }}>Likes</Text>
+      </Flex>
+
+      <Flex
+        borderTop={activeTab === "tagged" ? "1px solid white" : "none"}
+        color={activeTab === "tagged" ? "white" : "gray.500"}
+        alignItems={"center"}
+        p={3}
+        gap={1}
+        cursor={"pointer"}
+        onClick={() => setActiveTab("tagged")}
+      >
+        <Box fontSize={20}>
+          <BsPersonSquare />
+        </Box>
+        <Text fontSize={12} display={{ base: "none", sm: "block" }}>Tagged</Text>
       </Flex>
     </Flex>
   );

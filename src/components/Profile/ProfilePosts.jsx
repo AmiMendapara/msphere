@@ -51,6 +51,20 @@ const ProfilePosts = ({ activeTab = "posts" }) => {
           });
           fetched.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
           setTabPosts(fetched);
+        } else if (activeTab === "tagged") {
+          const snap = await getDocs(collection(firestore, "posts"));
+          const fetched = [];
+          snap.forEach((d) => {
+            const data = d.data();
+            const isTaggedInPost =
+              Array.isArray(data.tags) &&
+              data.tags.some((t) => t.uid === userProfile.uid || t.username === userProfile.username);
+            if (isTaggedInPost) {
+              fetched.push({ id: d.id, ...data });
+            }
+          });
+          fetched.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          setTabPosts(fetched);
         }
       } catch (error) {
         console.error(error);
@@ -85,7 +99,13 @@ const ProfilePosts = ({ activeTab = "posts" }) => {
     return (
       <Flex flexDir='column' textAlign={"center"} mx={"auto"} mt={10}>
         <Text fontSize={"2xl"}>
-          {activeTab === "saved" ? "No Saved Posts Yet 🔖" : activeTab === "likes" ? "No Liked Posts Yet ❤️" : "No Posts Found 🤔"}
+          {activeTab === "saved"
+            ? "No Saved Posts Yet 🔖"
+            : activeTab === "likes"
+            ? "No Liked Posts Yet ❤️"
+            : activeTab === "tagged"
+            ? "No Tagged Photos Yet 👤"
+            : "No Posts Found 🤔"}
         </Text>
       </Flex>
     );
