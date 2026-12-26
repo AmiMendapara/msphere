@@ -3,6 +3,7 @@ import {
 	Box,
 	Button,
 	Checkbox,
+	Divider,
 	Flex,
 	IconButton,
 	Image,
@@ -19,11 +20,26 @@ import {
 	VStack,
 } from "@chakra-ui/react";
 import { useEffect, useRef, useState } from "react";
-import { addDoc, collection, deleteDoc, doc, onSnapshot, query, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
 import { firestore } from "../../firebase/firebase";
 import useAuthStore from "../../store/authStore";
 import useShowToast from "../../hooks/useShowToast";
-import { BsPlus, BsTrash } from "react-icons/bs";
+import { BsImage, BsPencil, BsPlus, BsTrash } from "react-icons/bs";
+
+const compressHighlightImg = (dataUrl, maxWidth = 720) => {
+	return new Promise((resolve) => {
+		const img = new window.Image();
+		img.src = dataUrl;
+		img.onload = () => {
+			const canvas = document.createElement("canvas");
+			const scale = Math.min(1, maxWidth / img.width);
+			canvas.width = img.width * scale;
+			canvas.height = img.height * scale;
+			canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+			resolve(canvas.toDataURL("image/jpeg", 0.72));
+		};
+	});
+};
 
 const StoryHighlights = ({ userProfile }) => {
 	const authUser = useAuthStore((state) => state.user);
@@ -39,7 +55,14 @@ const StoryHighlights = ({ userProfile }) => {
 
 	const [activeHighlight, setActiveHighlight] = useState(null);
 	const [slideIdx, setSlideIdx] = useState(0);
+	const [editingHighlight, setEditingHighlight] = useState(null);
+	const [editTitle, setEditTitle] = useState("");
+	const [editItems, setEditItems] = useState([]);
+	const [editCoverURL, setEditCoverURL] = useState("");
+	const [addStoryIds, setAddStoryIds] = useState([]);
+
 	const audioRef = useRef(null);
+	const editPhotoInputRef = useRef(null);
 
 	const { isOpen, onOpen, onClose } = useDisclosure();
 
@@ -56,7 +79,7 @@ const StoryHighlights = ({ userProfile }) => {
 	}, [targetUid]);
 
 	useEffect(() => {
-		if (!isOpen || !authUser?.uid) return;
+		if ((!isOpen && !editingHighlight) || !authUser?.uid) return;
 		const q = query(collection(firestore, "stories"), where("userId", "==", authUser.uid));
 		const unsub = onSnapshot(q, (snap) => {
 			const list = [];
@@ -65,7 +88,7 @@ const StoryHighlights = ({ userProfile }) => {
 			setUserStories(list);
 		});
 		return () => unsub();
-	}, [isOpen, authUser?.uid]);
+	}, [isOpen, editingHighlight, authUser?.uid]);
 
 	const currentSlide = activeHighlight?.items?.[slideIdx] || null;
 
@@ -106,14 +129,97 @@ const StoryHighlights = ({ userProfile }) => {
 		finally { setIsSaving(false); }
 	};
 
+	const openEditHighlight = (hl) => {
+		setActiveHighlight(null);
+		setEditingHighlight(hl);
+		setEditTitle(hl.title || "");
+		setEditItems(Array.isArray(hl.items) ? [...hl.items] : []);
+		setEditCoverURL(hl.coverURL || hl.items?.[0]?.imageURL || "");
+		setAddStoryIds([]);
+	};
+
+	const handleUploadPhotoToHighlight = (e) => {
+		const file = e.target.files?.[0];
+		if (!file) return;
+		const reader = new FileReader();
+		reader.onload = async () => {
+			const compressed = await compressHighlightImg(reader.result, 720);
+			const newItem = {
+				imageURL: compressed,
+				mediaType: "image",
+				caption: "",
+				songURL: "",
+				songName: "",
+				songStartSec: 0,
+			};
+			setEditItems((prev) => [...prev, newItem]);
+			if (!editCoverURL) setEditCoverURL(compressed);
+		};
+		reader.readAsDataURL(file);
+		e.target.value = "";
+	};
+
+	const handleRemoveEditSlide = (indexToRemove) => {
+		const nextItems = editItems.filter((_, idx) => idx !== indexToRemove);
+		setEditItems(nextItems);
+		if (editCoverURL === editItems[indexToRemove]?.imageURL) {
+			setEditCoverURL(nextItems[0]?.imageURL || "");
+		}
+	};
+
+	const handleSaveEditedHighlight = async () => {
+		if (!editingHighlight || !editTitle.trim()) {
+			showToast("Required", "Highlight title cannot be empty.", "error");
+			return;
+		}
+		setIsSaving(true);
+		try {
+			const extraFromStories = userStories
+				.filter((s) => addStoryIds.includes(s.id))
+				.map((s) => ({
+					imageURL: s.imageURL,
+					mediaType: s.mediaType || "image",
+					caption: s.caption || "",
+					songURL: s.songURL || "",
+					songName: s.songName || "",
+					songStartSec: s.songStartSec || 0,
+				}));
+
+			const finalItems = [...editItems, ...extraFromStories];
+			if (finalItems.length === 0) {
+				await deleteDoc(doc(firestore, "highlights", editingHighlight.id));
+				showToast("Deleted", "Empty highlight removed.", "info");
+				setEditingHighlight(null);
+				return;
+			}
+
+			const finalCover = finalItems.some((it) => it.imageURL === editCoverURL)
+				? editCoverURL
+				: finalItems[0]?.imageURL || "";
+
+			await updateDoc(doc(firestore, "highlights", editingHighlight.id), {
+				title: editTitle.trim(),
+				coverURL: finalCover,
+				items: finalItems,
+			});
+			showToast("Updated!", "Highlight saved successfully!", "success");
+			setEditingHighlight(null);
+		} catch (e) {
+			showToast("Error", e.message, "error");
+		} finally {
+			setIsSaving(false);
+		}
+	};
+
 	const handleDeleteHighlight = async (id) => {
+		if (!window.confirm("Delete this entire highlight?")) return;
 		try {
 			await deleteDoc(doc(firestore, "highlights", id));
 			setActiveHighlight(null);
+			setEditingHighlight(null);
 			showToast("Deleted", "Highlight removed", "info");
 		} catch (e) {}
 	};
-
 	return (
 		<Flex gap={4} overflowX={"auto"} pt={5} pb={2} px={2} w={"full"}>
 			{isOwnProfile && (
@@ -133,6 +239,7 @@ const StoryHighlights = ({ userProfile }) => {
 					<Text fontSize={"11px"} color={"white"} noOfLines={1} maxW={"68px"}>{hl.title}</Text>
 				</VStack>
 			))}
+
 
 			{/* Create Highlight Modal */}
 			<Modal isOpen={isOpen} onClose={onClose} isCentered size={"md"}>
