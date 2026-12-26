@@ -63,6 +63,8 @@ const StoryHighlights = ({ userProfile }) => {
 
 	const audioRef = useRef(null);
 	const editPhotoInputRef = useRef(null);
+	const coverInputRef = useRef(null);
+
 
 	const { isOpen, onOpen, onClose } = useDisclosure();
 
@@ -159,6 +161,19 @@ const StoryHighlights = ({ userProfile }) => {
 		e.target.value = "";
 	};
 
+		const handleUploadCoverOnly = (e) => {
+		const file = e.target.files?.[0];
+		if (!file) return;
+		const reader = new FileReader();
+		reader.onload = async () => {
+			const compressed = await compressHighlightImg(reader.result, 500);
+			setEditCoverURL(compressed);
+			showToast("Cover Selected", "Click 'Save Changes' to apply new cover!", "info");
+		};
+		reader.readAsDataURL(file);
+		e.target.value = "";
+	};
+
 	const handleRemoveEditSlide = (indexToRemove) => {
 		const nextItems = editItems.filter((_, idx) => idx !== indexToRemove);
 		setEditItems(nextItems);
@@ -193,9 +208,8 @@ const StoryHighlights = ({ userProfile }) => {
 				return;
 			}
 
-			const finalCover = finalItems.some((it) => it.imageURL === editCoverURL)
-				? editCoverURL
-				: finalItems[0]?.imageURL || "";
+			const finalCover = editCoverURL || finalItems[0]?.imageURL || "";
+
 
 			await updateDoc(doc(firestore, "highlights", editingHighlight.id), {
 				title: editTitle.trim(),
@@ -329,9 +343,21 @@ const StoryHighlights = ({ userProfile }) => {
 				<ModalContent bg={"gray.900"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.300"}>
 					<ModalHeader fontSize={"md"}>Edit Highlight ✏️</ModalHeader>
 					<ModalCloseButton />
-					<ModalBody maxH={"460px"} overflowY={"auto"}>
+										<ModalBody maxH={"460px"} overflowY={"auto"}>
 						<input type='file' accept='image/*' hidden ref={editPhotoInputRef} onChange={handleUploadPhotoToHighlight} />
+						<input type='file' accept='image/*' hidden ref={coverInputRef} onChange={handleUploadCoverOnly} />
+
+						<Flex direction={"column"} align={"center"} mb={4}>
+							<Box p={"2px"} borderRadius={"full"} border={"2px solid"} borderColor={"blue.400"} mb={2}>
+								<Avatar src={editCoverURL} size={"lg"} />
+							</Box>
+							<Button size={"xs"} variant='outline' colorScheme='blue' onClick={() => coverInputRef.current.click()}>
+								Edit Cover Photo
+							</Button>
+						</Flex>
+
 						<Text fontSize={"xs"} color={"gray.400"} mb={1}>Highlight Name</Text>
+
 						<Input
 							size={"sm"}
 							value={editTitle}
