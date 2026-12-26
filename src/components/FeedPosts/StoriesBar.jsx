@@ -566,7 +566,18 @@ const StoriesBar = () => {
 				<ModalContent bg={"black"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.300"} overflow={"hidden"}>
 					{activeStory && (
 						<Box position={"relative"} h={"640px"} display={"flex"} flexDirection={"column"} justifyContent={"space-between"}>
-						{activeStory.songURL && (
+																					{activeStory.songYoutubeId && !isMuted && (
+								<iframe
+									key={`${activeStory.id}_${activeStory.songYoutubeId}`}
+									src={`${["https://www", "youtube", "com/embed/"].join(".")}${activeStory.songYoutubeId}?autoplay=1&start=${Math.floor(activeStory.songStartSec || 0)}&controls=0`}
+									title='Story Music Player'
+									allow='autoplay'
+									style={{ width: 0, height: 0, border: "none", position: "absolute" }}
+								/>
+							)}
+
+
+						{(activeStory.songURL || activeStory.songYoutubeId) && (
 	<audio
 		ref={viewerAudioRef}
 		src={activeStory.songURL}
@@ -603,7 +614,8 @@ const StoriesBar = () => {
 									{activeStory.userId === authUser?.uid && (
 										<IconButton icon={<BsTrash />} size={"sm"} variant='ghost' color='red.400' aria-label='Delete story' onClick={() => handleDeleteStory(activeStory.id)} />
 									)}
-									{activeStory.songURL && (
+																		{(activeStory.songURL || activeStory.songYoutubeId) && (
+
 										<IconButton
 											icon={isMuted ? <BsVolumeMute size={18} /> : <BsVolumeUp size={18} />}
 											size={"sm"}

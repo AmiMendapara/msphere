@@ -439,18 +439,33 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 		finally { setIsStickerLoading(false); }
 	};
 
-	const handleSearchSongs = async () => {
+		const YT_API_KEY = "AIzaSyA7Wnim5W1SK7D6lnrrcLsohHxsYPT9IhA";
+
+		const handleSearchSongs = async () => {
 		if (!songQuery.trim()) return;
 		setIsSearchingSong(true);
 		try {
-			const baseUrl = ["https://itunes", "apple", "com/search"].join(".");
-			 		const res = await fetch(`${baseUrl}?term=${encodeURIComponent(songQuery)}&country=IN&media=music&entity=song&limit=25`);
+						const ytHost = ["https://www", "googleapis", "com/youtube/v3/search"].join(".");
+			const ytUrl = `${ytHost}?part=snippet&type=video&maxResults=15&q=${encodeURIComponent(songQuery + " audio song")}&key=${YT_API_KEY}`;
+
+			const res = await fetch(ytUrl);
 
 			const data = await res.json();
-			setSongResults(data.results || []);
-		} catch (e) { showToast("Error", "Could not search songs", "error"); }
-		finally { setIsSearchingSong(false); }
+			const formatted = (data.items || []).map((item) => ({
+				trackId: item.id.videoId,
+				youtubeId: item.id.videoId,
+				trackName: item.snippet.title.replace(/\(.*?\)|\[.*?\]|\|.*$/g, "").trim(),
+				artistName: item.snippet.channelTitle.replace(" - Topic", "").trim(),
+				artworkUrl60: item.snippet.thumbnails?.default?.url || "",
+			}));
+			setSongResults(formatted);
+		} catch (e) {
+			showToast("Error", "Could not search songs", "error");
+		} finally {
+			setIsSearchingSong(false);
+		}
 	};
+
 	
 
 	const handleSelectSongFile = (e) => {
@@ -572,6 +587,7 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 				propPos,
 				propSize,
 
+				 			songYoutubeId: selectedSong?.youtubeId || "",
 
 				 			songURL: selectedSong?.remoteUrl || selectedSong?.url || "",
  			songName: selectedSong?.name || "",
@@ -789,6 +805,16 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 								
 							/>
 						)}
+												{selectedSong?.youtubeId && (
+							<iframe
+								key={`${selectedSong.youtubeId}_${songStartSec}`}
+								src={`${["https://www", "youtube", "com/embed/"].join(".")}${selectedSong.youtubeId}?autoplay=1&start=${Math.floor(songStartSec)}&controls=0`}
+								title='Story Song Preview'
+								allow='autoplay'
+								style={{ width: 0, height: 0, border: "none", position: "absolute" }}
+							/>
+						)}
+
 						{selectedSong && musicStyle !== 0 && (
 							<Box position={"absolute"} left={`${pos.music.x}%`} top={`${pos.music.y}%`} transform={"translate(-50%, -50%)"} cursor={"grab"} zIndex={10} color={MUSIC_COLORS[musicColorIdx]} onMouseDown={() => setDragKey("music")} onTouchStart={() => setDragKey("music")}>
 								{musicStyle === 1 && (
@@ -1084,26 +1110,21 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 													cursor={"pointer"}
 													align={"center"}
 													gap={2.5}
-													onClick={async () => {
-														setSongStartSec(0);
-														setSelectedLyricIdx(0);
-														fetchSongLyrics(t.trackName, t.artistName);
-														setSongResults([]);
-														try {
-															const audioRes = await fetch(t.previewUrl);
-															const audioBlob = await audioRes.blob();
-															const localBlobUrl = URL.createObjectURL(audioBlob);
-															setSelectedSong({ url: localBlobUrl, remoteUrl: t.previewUrl, name: t.trackName, artist: t.artistName, art: t.artworkUrl60 });
-															setTimeout(() => {
-																if (previewAudioRef.current) {
-																	previewAudioRef.current.currentTime = 0;
-																	previewAudioRef.current.play().catch(() => {});
-																}
-															}, 150);
-														} catch (err) {
-															setSelectedSong({ url: t.previewUrl, remoteUrl: t.previewUrl, name: t.trackName, artist: t.artistName, art: t.artworkUrl60 });
-														}
-													}}
+													onClick={() => {
+	setSongStartSec(0);
+	setLockedLyricLineIdx(null);
+	fetchSongLyrics(t.trackName, t.artistName);
+	setSongResults([]);
+	setSelectedSong({
+		youtubeId: t.youtubeId,
+		url: "",
+		remoteUrl: "",
+		name: t.trackName,
+		artist: t.artistName,
+		art: t.artworkUrl60,
+	});
+}}
+
 												>
 													<Image src={t.artworkUrl60} boxSize={"32px"} borderRadius={"md"} />
 													<Box overflow={"hidden"} flex={1}>
@@ -1268,14 +1289,13 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 															bg={isCurrentLine ? "pink.600" : "blackAlpha.500"}
 															color={isCurrentLine ? "white" : "gray.300"}
 															fontWeight={isCurrentLine ? "bold" : "normal"}
-															onClick={() => {
+																														onClick={() => {
+																const exactSec = Math.floor(line.time || 0);
+																setSongStartSec(exactSec);
 																setLockedLyricLineIdx(idx);
-																if (previewAudioRef.current) {
-																	previewAudioRef.current.currentTime = songStartSec;
-																	setCurrentPlaybackSec(songStartSec);
-																	previewAudioRef.current.play().catch(() => {});
-																}
+																setCurrentPlaybackSec(exactSec);
 															}}
+
 														>
 															{line.text}
 														</Text>
