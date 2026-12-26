@@ -16,11 +16,11 @@ import {
 	VStack,
 } from "@chakra-ui/react";
 import { useEffect, useState } from "react";
-import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
+import { arrayRemove, collection, doc, getDoc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { firestore } from "../../firebase/firebase";
 import useAuthStore from "../../store/authStore";
 import useShowToast from "../../hooks/useShowToast";
-import { BsBell, BsCheckCircleFill, BsEyeSlash, BsLock, BsPalette } from "react-icons/bs";
+import { BsBell, BsCheckCircleFill, BsClockHistory, BsEyeSlash, BsLock, BsPalette, BsPersonSlash } from "react-icons/bs";
 
 export const APP_THEMES = [
 	{
@@ -69,6 +69,45 @@ const SettingsPage = () => {
 	const [connections, setConnections] = useState([]);
 	const [isLoadingUsers, setIsLoadingUsers] = useState(false);
 	const [userSearch, setUserSearch] = useState("");
+		const [blockedProfiles, setBlockedProfiles] = useState([]);
+	const [weekData, setWeekData] = useState([]);
+	const [todayMinutes, setTodayMinutes] = useState(0);
+	const [dailyLimit, setDailyLimit] = useState(60);
+
+	useEffect(() => {
+		if (!authUser?.uid) return;
+		const ids = authUser.blockedUsers || [];
+		if (!ids.length) return setBlockedProfiles([]);
+		Promise.all(ids.map((id) => getDoc(doc(firestore, "users", id)))).then((snaps) =>
+			setBlockedProfiles(snaps.filter((s) => s.exists()).map((s) => ({ uid: s.id, ...s.data() })))
+		);
+	}, [authUser?.uid, authUser?.blockedUsers]);
+
+	useEffect(() => {
+		if (!authUser?.uid) return;
+		setDailyLimit(Number(localStorage.getItem(`msphere_daily_limit_${authUser.uid}`)) || 60);
+		const stats = JSON.parse(localStorage.getItem(`msphere_screentime_${authUser.uid}`) || "{}");
+		const days = [];
+		for (let i = 6; i >= 0; i--) {
+			const d = new Date();
+			d.setDate(d.getDate() - i);
+			const dateStr = d.toISOString().split("T")[0];
+			const mins = stats[dateStr] || 0;
+			if (i === 0) setTodayMinutes(mins);
+			days.push({ dateStr, dayName: d.toLocaleDateString("en-US", { weekday: "short" }), mins });
+		}
+		setWeekData(days);
+	}, [authUser?.uid]);
+
+	const handleUnblockUser = async (targetUid) => {
+		await updateDoc(doc(firestore, "users", authUser.uid), { blockedUsers: arrayRemove(targetUid) });
+		const updated = { ...authUser, blockedUsers: (authUser.blockedUsers || []).filter((id) => id !== targetUid) };
+		setAuthUser(updated);
+		localStorage.setItem("user-info", JSON.stringify(updated));
+		setBlockedProfiles((prev) => prev.filter((u) => u.uid !== targetUid));
+		showToast("Unblocked", "User unblocked", "success");
+	};
+
 
 	const currentTheme = authUser?.appTheme || localStorage.getItem("msphere-theme") || "amoled";
 	const isPrivate = Boolean(authUser?.isPrivate);
@@ -165,6 +204,48 @@ const SettingsPage = () => {
 			</Text>
 
 			<VStack spacing={6} align={"stretch"}>
+								{/* Screen Time Box */}
+				<Box p={4} borderRadius={"xl"} border={"1px solid"} borderColor={"whiteAlpha.300"} bg={"whiteAlpha.50"}>
+					<Flex justify={"space-between"} mb={2}>
+						<Flex align={"center"} gap={2}><BsClockHistory size={18} /><Heading size={"sm"}>Screen Time ⏳</Heading></Flex>
+						<Badge colorScheme='blue'>Today: {todayMinutes}m</Badge>
+					</Flex>
+					<Flex justify={"space-between"} align={"flex-end"} h={"110px"} mb={3} px={2} pt={3} bg={"blackAlpha.400"} borderRadius={"lg"}>
+						{weekData.map((d) => (
+							<VStack key={d.dateStr} spacing={1} flex={1}>
+								<Text fontSize={"10px"}>{d.mins}m</Text>
+								<Box w={"16px"} h={`${Math.max(Math.min((d.mins / Math.max(dailyLimit, 60)) * 70, 70), 5)}px`} bg={d.mins >= dailyLimit ? "red.400" : "blue.400"} borderRadius={"sm"} />
+								<Text fontSize={"10px"}>{d.dayName}</Text>
+							</VStack>
+						))}
+					</Flex>
+					<Flex gap={2} align={"center"}>
+						<Text fontSize={"xs"}>Daily Limit (mins):</Text>
+						<Input type='number' size={"xs"} w={"70px"} value={dailyLimit} onChange={(e) => setDailyLimit(Number(e.target.value))} />
+						<Button size={"xs"} colorScheme='blue' onClick={() => { localStorage.setItem(`msphere_daily_limit_${authUser.uid}`, dailyLimit); showToast("Saved", "Limit updated", "success"); }}>Save</Button>
+					</Flex>
+				</Box>
+
+				{/* Blocked Users Box */}
+				<Box p={4} borderRadius={"xl"} border={"1px solid"} borderColor={"whiteAlpha.300"} bg={"whiteAlpha.50"}>
+					<Flex align={"center"} gap={2} mb={3}><BsPersonSlash size={18} /><Heading size={"sm"}>Blocked Accounts 🚫</Heading></Flex>
+					{blockedProfiles.length === 0 ? (
+						<Text fontSize={"xs"} opacity={0.6}>No blocked accounts.</Text>
+					) : (
+						<VStack align={"stretch"} spacing={2}>
+							{blockedProfiles.map((u) => (
+								<Flex key={u.uid} justify={"space-between"} align={"center"}>
+									<Flex align={"center"} gap={2}>
+										<Avatar src={u.profilePicURL} size={"xs"} />
+										<Text fontSize={"xs"} fontWeight={"bold"}>{u.username}</Text>
+									</Flex>
+									<Button size={"xs"} colorScheme='blue' variant='outline' onClick={() => handleUnblockUser(u.uid)}>Unblock</Button>
+								</Flex>
+							))}
+						</VStack>
+					)}
+				</Box>
+
 				<Box p={4} borderRadius={"xl"} border={"1px solid"} borderColor={"whiteAlpha.300"} bg={"whiteAlpha.50"}>
 					<Flex align={"center"} gap={2} mb={3}>
 						<BsPalette size={18} />
