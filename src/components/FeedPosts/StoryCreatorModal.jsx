@@ -382,6 +382,15 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 		return () => audio.removeEventListener("timeupdate", onTimeUpdate);
 	}, [selectedSong, songStartSec, songClipLen]);
 
+		useEffect(() => {
+		if (!selectedSong?.youtubeId) return;
+		setCurrentPlaybackSec(songStartSec);
+		const ytTimer = setInterval(() => {
+			setCurrentPlaybackSec((prev) => (prev + 0.5 >= songStartSec + songClipLen ? songStartSec : prev + 0.5));
+		}, 500);
+		return () => clearInterval(ytTimer);
+	}, [selectedSong?.youtubeId, songStartSec, songClipLen]);
+
 
 	const [isUploading, setIsUploading] = useState(false);
 
@@ -441,30 +450,22 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 
 		const YT_API_KEY = "AIzaSyA7Wnim5W1SK7D6lnrrcLsohHxsYPT9IhA";
 
-		const handleSearchSongs = async () => {
+			const handleSearchSongs = async () => {
 		if (!songQuery.trim()) return;
 		setIsSearchingSong(true);
 		try {
-						const ytHost = ["https://www", "googleapis", "com/youtube/v3/search"].join(".");
-			const ytUrl = `${ytHost}?part=snippet&type=video&maxResults=15&q=${encodeURIComponent(songQuery + " audio song")}&key=${YT_API_KEY}`;
-
-			const res = await fetch(ytUrl);
-
+			// 1. Clean single tracks from iTunes (No 1-hour mixes!)
+			const itunesHost = ["https://itunes", "apple", "com/search"].join(".");
+			const res = await fetch(`${itunesHost}?term=${encodeURIComponent(songQuery)}&country=IN&media=music&entity=song&limit=15`);
 			const data = await res.json();
-			const formatted = (data.items || []).map((item) => ({
-				trackId: item.id.videoId,
-				youtubeId: item.id.videoId,
-				trackName: item.snippet.title.replace(/\(.*?\)|\[.*?\]|\|.*$/g, "").trim(),
-				artistName: item.snippet.channelTitle.replace(" - Topic", "").trim(),
-				artworkUrl60: item.snippet.thumbnails?.default?.url || "",
-			}));
-			setSongResults(formatted);
+			setSongResults(data.results || []);
 		} catch (e) {
 			showToast("Error", "Could not search songs", "error");
 		} finally {
 			setIsSearchingSong(false);
 		}
 	};
+
 
 	
 
@@ -1110,20 +1111,29 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 													cursor={"pointer"}
 													align={"center"}
 													gap={2.5}
-													onClick={() => {
-	setSongStartSec(0);
-	setLockedLyricLineIdx(null);
-	fetchSongLyrics(t.trackName, t.artistName);
-	setSongResults([]);
-	setSelectedSong({
-		youtubeId: t.youtubeId,
-		url: "",
-		remoteUrl: "",
-		name: t.trackName,
-		artist: t.artistName,
-		art: t.artworkUrl60,
-	});
-}}
+													onClick={async () => {
+														setSongStartSec(0);
+														setLockedLyricLineIdx(null);
+														fetchSongLyrics(t.trackName, t.artistName);
+														setSongResults([]);
+
+														let ytVideoId = "";
+														try {
+															const ytHost = ["https://www", "googleapis", "com/youtube/v3/search"].join(".");
+															const ytRes = await fetch(`${ytHost}?part=snippet&type=video&maxResults=1&q=${encodeURIComponent(t.trackName + " " + t.artistName + " official audio")}&key=${YT_API_KEY}`);
+															const ytData = await ytRes.json();
+															ytVideoId = ytData.items?.[0]?.id?.videoId || "";
+														} catch (e) {}
+
+														setSelectedSong({
+															youtubeId: ytVideoId,
+															url: ytVideoId ? "" : t.previewUrl,
+															remoteUrl: ytVideoId ? "" : t.previewUrl,
+															name: t.trackName,
+															artist: t.artistName,
+															art: t.artworkUrl60,
+														});
+													}}
 
 												>
 													<Image src={t.artworkUrl60} boxSize={"32px"} borderRadius={"md"} />
