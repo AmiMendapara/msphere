@@ -186,6 +186,8 @@ const StoriesBar = () => {
 		let latestStoriesDocs = new Array();
 
 		const rebuildStories = () => {
+			const blockedList = Array.isArray(authUser.blockedUsers) ? authUser.blockedUsers : [];
+			if (blockedList.includes(data.userId)) return;
 			const cutoff = Date.now() - 24 * 60 * 60 * 1000;
 			const followingList = Array.isArray(authUser.following) ? authUser.following : new Array();
 			const allowedIds = [authUser.uid, ...followingList];
@@ -373,6 +375,10 @@ const StoriesBar = () => {
 		const storyRef = doc(firestore, "stories", activeStory.id);
 		if (choice === "yes") await updateDoc(storyRef, { pollYes: arrayUnion(authUser.uid), pollNo: arrayRemove(authUser.uid) });
 		else await updateDoc(storyRef, { pollNo: arrayUnion(authUser.uid), pollYes: arrayRemove(authUser.uid) });
+	};
+	const handleVoteQuiz = async (optionIdx) => {
+		if (!activeStory?.quiz || !authUser || activeStory.quiz.votes?.[authUser.uid] !== undefined) return;
+		await updateDoc(doc(firestore, "stories", activeStory.id), { [`quiz.votes.${authUser.uid}`]: optionIdx });
 	};
 
 	const handleLikeStory = async () => {
@@ -701,6 +707,25 @@ const StoriesBar = () => {
 										</Flex>
 									</Box>
 								)}
+																{activeStory.quiz && (
+									<Box position={"absolute"} left={`${vPos.quiz?.x ?? 50}%`} top={`${vPos.quiz?.y ?? 60}%`} transform={"translate(-50%, -50%)"} bg={"white"} color={"black"} borderRadius={"xl"} overflow={"hidden"} boxShadow={"xl"} w={"235px"} zIndex={4}>
+										<Box bg={"purple.600"} color={"white"} p={2} textAlign={"center"} fontWeight={"bold"} fontSize={"xs"}>{activeStory.quiz.question}</Box>
+										<VStack p={2} spacing={1.5} align={"stretch"}>
+											{activeStory.quiz.options.map((opt, idx) => {
+												const vote = activeStory.quiz.votes?.[authUser?.uid];
+												const voted = vote !== undefined || activeStory.userId === authUser?.uid;
+												const right = idx === activeStory.quiz.correctIndex;
+												return (
+													<Button key={idx} size={"xs"} justifyContent={"space-between"} bg={voted ? (right ? "green.200" : vote === idx ? "red.200" : "gray.100") : "gray.100"} color={"black"} onClick={() => handleVoteQuiz(idx)}>
+														<Text fontSize={"xs"}>{opt}</Text>
+														{voted && (right ? "✅" : vote === idx ? "❌" : "")}
+													</Button>
+												);
+											})}
+										</VStack>
+									</Box>
+								)}
+
 
 								{activeStory.questionPrompt && (
 									<Box position={"absolute"} left={`${vPos.question?.x ?? 46}%`} top={`${vPos.question?.y ?? 68}%`} transform={"translate(-50%, -50%)"} bg={"white"} color={"black"} px={3} py={2.5} borderRadius={"xl"} boxShadow={"xl"} w={"235px"} zIndex={3}>
