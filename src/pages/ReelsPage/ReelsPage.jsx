@@ -27,46 +27,70 @@ import { timeAgo } from "../../utils/timeAgo";
 import ShareModal from "../../components/Modals/ShareModal";
 
 const YT_API_KEY = "AIzaSyA7Wnim5W1SK7D6lnrrcLsohHxsYPT9IhA";
-const CATEGORIES = ["Trending", "Dance", "Food", "Travel", "Nature", "Music", "Comedy"];
+const CATEGORIES = ["Trending", "Gujarati", "Hindi", "Funny", "Garba", "Bollywood", "Food"];
 const RANDOM_TRENDING_TOPICS = [
-	"viral shorts india",
-	"funny relatable shorts",
-	"bollywood dance shorts",
-	"street food india shorts",
-	"amazing facts shorts",
-	"travel reels india",
-	"cute animals shorts",
+	"gujarati comedy reels shorts",
+	"hindi funny relatable shorts",
+	"gujarati garba status shorts",
+	"bollywood trending reels shorts",
+	"hindi comedy scenes shorts",
+	"gujarati dayro comedy shorts",
+	"indian street food shorts",
 ];
 
 const YT_API_BASE = "https://" + ["www", "googleapis", "com"].join(".") + "/youtube/v3/search";
 const YT_EMBED_BASE = "https://" + ["www", "youtube", "com"].join(".") + "/embed";
 
+const isOtherRegionalLanguage = (text = "") => {
+	const blockedScripts = /[\u0B80-\u0DFF\u0980-\u0A7F\u0B00-\u0B7F]/;
+	const blockedWords = /\b(tamil|telugu|malayalam|kannada|tollywood|kollywood|mollywood|sandalwood|bhojpuri|bengali|marathi)\b/i;
+	return blockedScripts.test(text) || blockedWords.test(text);
+};
+
 const fetchLiveYouTubeShorts = async (keyword, pageToken = "") => {
 	if (!YT_API_KEY) return { items: [], nextPageToken: "" };
 	try {
 		const randomTrend = RANDOM_TRENDING_TOPICS[Math.floor(Math.random() * RANDOM_TRENDING_TOPICS.length)];
-		const searchTerm = keyword === "Trending" ? randomTrend : `${keyword} shorts`;
-		const url = `${YT_API_BASE}?part=snippet&type=video&videoDuration=short&videoEmbeddable=true&maxResults=10&q=${encodeURIComponent(searchTerm)}${pageToken ? `&pageToken=${pageToken}` : ""}&key=${YT_API_KEY}`;
+		const categoryQueries = {
+			Trending: randomTrend,
+			Gujarati: "gujarati comedy status reels shorts",
+			Hindi: "hindi trending reels shorts",
+			Funny: "hindi gujarati funny comedy shorts",
+			Garba: "gujarati garba dance reels shorts",
+			Bollywood: "bollywood song dance reels shorts",
+			Food: "indian street food hindi gujarati shorts",
+		};
+
+		const isGujaratiTopic = keyword === "Gujarati" || keyword === "Garba";
+		const langCode = isGujaratiTopic ? "gu" : "hi";
+		const baseQuery = categoryQueries[keyword] || `${keyword} hindi gujarati shorts`;
+
+		const url = `${YT_API_BASE}?part=snippet&type=video&videoDuration=short&videoEmbeddable=true&regionCode=IN&relevanceLanguage=${langCode}&maxResults=15&q=${encodeURIComponent(baseQuery)}${pageToken ? `&pageToken=${pageToken}` : ""}&key=${YT_API_KEY}`;
 		const res = await fetch(url);
 		const data = await res.json();
 		if (!data.items) return { items: [], nextPageToken: "" };
 
-		const items = data.items.map((item) => {
-			const vid = item.id.videoId;
-			return {
-				id: `yt_${vid}_${Math.random()}`,
-				videoId: vid,
-				isYouTube: true,
-				isUserReel: false,
-				username: item.snippet.channelTitle.toLowerCase().replace(/\s+/g, "_").slice(0, 20),
-				profilePicURL: item.snippet.thumbnails?.default?.url || "",
-				thumbnail: item.snippet.thumbnails?.high?.url || "",
-				caption: item.snippet.title,
-				likesCount: Math.floor(Math.random() * 5000) + 300,
-				comments: [],
-				createdAt: new Date(item.snippet.publishedAt).getTime() || Date.now(),
-			};
-		});
+		const items = data.items
+			.filter((item) => {
+				const fullText = `${item.snippet.title || ""} ${item.snippet.description || ""} ${item.snippet.channelTitle || ""}`;
+				return !isOtherRegionalLanguage(fullText);
+			})
+			.map((item) => {
+				const vid = item.id.videoId;
+				return {
+					id: `yt_${vid}_${Math.random()}`,
+					videoId: vid,
+					isYouTube: true,
+					isUserReel: false,
+					username: item.snippet.channelTitle.toLowerCase().replace(/\s+/g, "_").slice(0, 20),
+					profilePicURL: item.snippet.thumbnails?.default?.url || "",
+					thumbnail: item.snippet.thumbnails?.high?.url || "",
+					caption: item.snippet.title,
+					likesCount: Math.floor(Math.random() * 5000) + 300,
+					comments: [],
+					createdAt: new Date(item.snippet.publishedAt).getTime() || Date.now(),
+				};
+			});
 
 		for (let i = items.length - 1; i > 0; i--) {
 			const j = Math.floor(Math.random() * (i + 1));
@@ -78,6 +102,8 @@ const fetchLiveYouTubeShorts = async (keyword, pageToken = "") => {
 		return { items: [], nextPageToken: "" };
 	}
 };
+
+
 
 const compressReelVideo = (file) => {
 	return new Promise((resolve, reject) => {
@@ -141,6 +167,8 @@ const ReelsPage = () => {
 	const [isLoadingFeed, setIsLoadingFeed] = useState(true);
 	const [isFetchingMore, setIsFetchingMore] = useState(false);
 
+
+
 	const [activeIndex, setActiveIndex] = useState(0);
 	const [likedFeedIds, setLikedFeedIds] = useState({});
 	const [isMuted, setIsMuted] = useState(true);
@@ -178,7 +206,7 @@ const ReelsPage = () => {
 		return () => unsubscribe();
 	}, []);
 
-	const loadShorts = async (term, append = false) => {
+			const loadShorts = async (term, append = false) => {
 		if (append) {
 			if (!nextToken || isFetchingMore) return;
 			setIsFetchingMore(true);
@@ -217,6 +245,8 @@ const ReelsPage = () => {
 		setCurrentTerm(searchQuery.trim());
 		loadShorts(searchQuery.trim(), false);
 	};
+
+
 
 		const blockedList = Array.isArray(authUser?.blockedUsers) ? authUser.blockedUsers : [];
 	const filteredUserReels = userReels.filter((r) => !blockedList.includes(r.userId));
@@ -365,7 +395,7 @@ const ReelsPage = () => {
 	const activeReel = allReels.find((r) => r.id === activeReelId) || null;
 	const currentReel = allReels[activeIndex] || null;
 
-	if (currentReel?.isYouTube && !initialVideoIdRef.current) {
+			if (currentReel?.isYouTube && !initialVideoIdRef.current) {
 		initialVideoIdRef.current = currentReel.videoId;
 	}
 
@@ -396,6 +426,8 @@ const ReelsPage = () => {
 			}, delay);
 		});
 	}, [currentReel?.videoId, isMuted]);
+
+
 
 	return (
 		<Box w={"full"} h={"100vh"} bg={"black"} position={"relative"} overflow={"hidden"}>
@@ -476,24 +508,24 @@ const ReelsPage = () => {
 						const el = e.target;
 						const currentIdx = Math.round(el.scrollTop / el.clientHeight);
 						if (currentIdx !== activeIndex) setActiveIndex(currentIdx);
-						if (el.scrollHeight - el.scrollTop <= el.clientHeight * 1.4) {
+																		if (el.scrollHeight - el.scrollTop <= el.clientHeight * 1.4) {
 							loadShorts(currentTerm, true);
 						}
 					}}
 				>
-									{currentReel?.isYouTube && initialVideoIdRef.current && (
+					{currentReel?.isYouTube && initialVideoIdRef.current && (
 						<Flex position={"fixed"} top={0} bottom={0} right={0} left={{ base: 0, md: "240px" }} align={"center"} justify={"center"} pt={{ base: "130px", md: 16 }} pb={{ base: "65px", md: 2 }} pointerEvents={"none"} zIndex={2}>
 							<Box h={{ base: "calc(100vh - 205px)", md: "84vh" }} w={{ base: "92vw", sm: "375px" }} maxW={"100%"} borderRadius={"xl"} overflow={"hidden"} pointerEvents={"none"} bg={"black"}>
-
-								<iframe
+																<iframe
 									key={currentTerm}
 									ref={iframeRef}
 									src={`${YT_EMBED_BASE}/${initialVideoIdRef.current}?autoplay=1&mute=${isMuted ? 1 : 0}&enablejsapi=1&loop=1&controls=0&rel=0&origin=${encodeURIComponent(window.location.origin)}`}
 									title='Reels Player'
 									referrerPolicy='strict-origin-when-cross-origin'
 									allow='autoplay; encrypted-media; fullscreen'
-									style={{ width: "100%", height: "100%", border: "none", pointerEvents: "none" }}
+									style={{ width: "100%", height: "100%", border: "none", pointerEvents: "none", transform: "scale(1.15)" }}
 								/>
+
 							</Box>
 						</Flex>
 					)}
@@ -507,14 +539,13 @@ const ReelsPage = () => {
 							? (reel.likes?.length || 0)
 							: reel.likesCount + (likedFeedIds[reel.id] ? 1 : 0);
 
-												return (
+						return (
 							<Flex key={reel.id} h={"100vh"} w={"full"} align={"center"} justify={"center"} css={{ scrollSnapAlign: "start" }} pt={{ base: "130px", md: 16 }} pb={{ base: "65px", md: 2 }}>
 								<Box
 									position={"relative"}
 									h={{ base: "calc(100vh - 205px)", md: "84vh" }}
 									w={{ base: "92vw", sm: "375px" }}
 									maxW={"100%"}
-
 									bg={isCurrent && reel.isYouTube ? "transparent" : "gray.900"}
 									borderRadius={"xl"}
 									overflow={"hidden"}
@@ -533,6 +564,8 @@ const ReelsPage = () => {
 											style={{ width: "100%", height: "100%", objectFit: "cover", cursor: "pointer" }}
 										/>
 									)}
+
+
 
 									{heartBurstId === reel.id && (
 										<Box
