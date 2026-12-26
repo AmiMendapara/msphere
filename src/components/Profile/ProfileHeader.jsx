@@ -22,6 +22,9 @@ import useFollowUser from "../../hooks/useFollowUser";
 import useShowToast from "../../hooks/useShowToast";
 import React, { useState } from "react";
 import { BsCheck2, BsLink45Deg, BsQrCode } from "react-icons/bs";
+import { arrayRemove, arrayUnion, doc, updateDoc } from "firebase/firestore";
+import { firestore } from "../../firebase/firebase";
+
 
 const CARD_THEMES = [
 	{ name: "Neon Sunset", bg: "linear(to-br, pink.500, orange.400, purple.600)" },
@@ -31,9 +34,57 @@ const CARD_THEMES = [
 ];
 
 const ProfileHeader = () => {
-	const { userProfile } = useUserProfileStore();
+	const { userProfile, setUserProfile } = useUserProfileStore();
 	const authUser = useAuthStore((state) => state.user);
+	const setAuthUser = useAuthStore((state) => state.setUser);
 	const showToast = useShowToast();
+	const [isBlocking, setIsBlocking] = useState(false);
+	const isBlocked = authUser?.blockedUsers?.includes(userProfile?.uid);
+
+	const handleToggleBlock = async () => {
+		if (!authUser || !userProfile || isBlocking) return;
+		setIsBlocking(true);
+		const currentUserRef = doc(firestore, "users", authUser.uid);
+		const targetUserRef = doc(firestore, "users", userProfile.uid);
+		try {
+			if (isBlocked) {
+				await updateDoc(currentUserRef, { blockedUsers: arrayRemove(userProfile.uid) });
+				const updatedUser = { ...authUser, blockedUsers: (authUser.blockedUsers || []).filter((id) => id !== userProfile.uid) };
+				setAuthUser(updatedUser);
+				localStorage.setItem("user-info", JSON.stringify(updatedUser));
+				showToast("Unblocked", `@${userProfile.username} unblocked`, "success");
+			} else {
+				await updateDoc(currentUserRef, {
+					blockedUsers: arrayUnion(userProfile.uid),
+					following: arrayRemove(userProfile.uid),
+					followers: arrayRemove(userProfile.uid),
+				});
+				await updateDoc(targetUserRef, {
+					following: arrayRemove(authUser.uid),
+					followers: arrayRemove(authUser.uid),
+				});
+				const updatedUser = {
+					...authUser,
+					blockedUsers: [...(authUser.blockedUsers || []), userProfile.uid],
+					following: (authUser.following || []).filter((id) => id !== userProfile.uid),
+					followers: (authUser.followers || []).filter((id) => id !== userProfile.uid),
+				};
+				setAuthUser(updatedUser);
+				localStorage.setItem("user-info", JSON.stringify(updatedUser));
+				setUserProfile({
+					...userProfile,
+					followers: (userProfile.followers || []).filter((id) => id !== authUser.uid),
+					following: (userProfile.following || []).filter((id) => id !== authUser.uid),
+				});
+				showToast("Blocked", `@${userProfile.username} blocked`, "info");
+			}
+		} catch (error) {
+			showToast("Error", error.message, "error");
+		} finally {
+			setIsBlocking(false);
+		}
+	};
+
 	const { isOpen, onOpen, onClose } = useDisclosure();
 	const { isOpen: isListOpen, onOpen: onListOpen, onClose: onListClose } = useDisclosure();
 	const { isOpen: isQrOpen, onOpen: onQrOpen, onClose: onQrClose } = useDisclosure();
@@ -48,6 +99,7 @@ const ProfileHeader = () => {
 	if (!userProfile) {
 		return null;
 	}
+		
 
 	const openFollowList = (type) => {
 		setListType(type);
@@ -126,6 +178,16 @@ const ProfileHeader = () => {
 							>
 								Share
 							</Button>
+														<Button
+								size={{ base: "xs", md: "sm" }}
+								colorScheme={isBlocked ? "gray" : "red"}
+								variant={isBlocked ? "solid" : "outline"}
+								onClick={handleToggleBlock}
+								isLoading={isBlocking}
+							>
+								{isBlocked ? "Unblock" : "Block"}
+							</Button>
+
 						</Flex>
 					)}
 				</Flex>
