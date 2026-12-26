@@ -162,7 +162,7 @@ const StoryHighlights = ({ userProfile }) => {
 				</ModalContent>
 			</Modal>
 
-			{/* View Highlight Modal */}
+						{/* View Highlight Modal */}
 			<Modal isOpen={!!activeHighlight} onClose={() => setActiveHighlight(null)} isCentered size={"md"}>
 				<ModalOverlay bg={"blackAlpha.900"} />
 				<ModalContent bg={"black"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.300"}>
@@ -170,18 +170,156 @@ const StoryHighlights = ({ userProfile }) => {
 						<Box position={"relative"} h={"540px"} display={"flex"} flexDirection={"column"} justifyContent={"space-between"}>
 							{currentSlide.songURL && <audio ref={audioRef} src={currentSlide.songURL} loop />}
 							<Flex p={3} justify={"space-between"} align={"center"}>
-								<Text fontWeight={"bold"} fontSize={"sm"}>{activeHighlight.title} ({slideIdx + 1}/{activeHighlight.items.length})</Text>
-								<Flex gap={1}>
-									{isOwnProfile && <IconButton icon={<BsTrash />} size={"xs"} colorScheme='red' variant='ghost' onClick={() => handleDeleteHighlight(activeHighlight.id)} aria-label='Delete' />}
+								<Text fontWeight={"bold"} fontSize={"sm"}>
+									{activeHighlight.title} ({slideIdx + 1}/{activeHighlight.items.length})
+								</Text>
+								<Flex gap={1.5} align={"center"}>
+									{isOwnProfile && (
+										<>
+											<Button size={"xs"} colorScheme='blue' leftIcon={<BsPencil />} onClick={() => openEditHighlight(activeHighlight)}>
+												Edit
+											</Button>
+											<IconButton
+												icon={<BsTrash />}
+												size={"xs"}
+												colorScheme='red'
+												variant='ghost'
+												onClick={() => handleDeleteHighlight(activeHighlight.id)}
+												aria-label='Delete'
+											/>
+										</>
+									)}
 									<ModalCloseButton position={"static"} />
 								</Flex>
 							</Flex>
-							<Flex flex={1} align={"center"} justify={"center"} position={"relative"} onClick={() => setSlideIdx((prev) => (prev + 1 < activeHighlight.items.length ? prev + 1 : 0))} cursor={"pointer"}>
-								{currentSlide.mediaType === "video" ? <video src={currentSlide.imageURL} autoPlay loop playsInline style={{ maxHeight: "420px" }} /> : <Image src={currentSlide.imageURL} maxH={"420px"} objectFit={"contain"} />}
-								{currentSlide.caption && <Text position={"absolute"} bottom={4} bg={"blackAlpha.700"} px={3} py={1} borderRadius={"md"} fontSize={"sm"}>{currentSlide.caption}</Text>}
+							<Flex
+								flex={1}
+								align={"center"}
+								justify={"center"}
+								position={"relative"}
+								onClick={() => setSlideIdx((prev) => (prev + 1 < activeHighlight.items.length ? prev + 1 : 0))}
+								cursor={"pointer"}
+							>
+								{currentSlide.mediaType === "video" ? (
+									<video src={currentSlide.imageURL} autoPlay loop playsInline style={{ maxHeight: "420px" }} />
+								) : (
+									<Image src={currentSlide.imageURL} maxH={"420px"} objectFit={"contain"} />
+								)}
+								{currentSlide.caption && (
+									<Text position={"absolute"} bottom={4} bg={"blackAlpha.700"} px={3} py={1} borderRadius={"md"} fontSize={"sm"}>
+										{currentSlide.caption}
+									</Text>
+								)}
 							</Flex>
 						</Box>
 					)}
+				</ModalContent>
+			</Modal>
+
+			{/* Edit Highlight Modal */}
+			<Modal isOpen={!!editingHighlight} onClose={() => setEditingHighlight(null)} isCentered size={"md"}>
+				<ModalOverlay bg={"blackAlpha.800"} />
+				<ModalContent bg={"gray.900"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.300"}>
+					<ModalHeader fontSize={"md"}>Edit Highlight ✏️</ModalHeader>
+					<ModalCloseButton />
+					<ModalBody maxH={"460px"} overflowY={"auto"}>
+						<input type='file' accept='image/*' hidden ref={editPhotoInputRef} onChange={handleUploadPhotoToHighlight} />
+						<Text fontSize={"xs"} color={"gray.400"} mb={1}>Highlight Name</Text>
+						<Input
+							size={"sm"}
+							value={editTitle}
+							onChange={(e) => setEditTitle(e.target.value)}
+							placeholder='Highlight Title'
+							bg={"whiteAlpha.100"}
+							border={"none"}
+							mb={4}
+						/>
+
+						<Flex justify={"space-between"} align={"center"} mb={2}>
+							<Text fontSize={"xs"} color={"gray.400"}>Current Photos ({editItems.length}) — Tap to set Cover</Text>
+							<Button size={"xs"} leftIcon={<BsImage />} colorScheme='pink' onClick={() => editPhotoInputRef.current.click()}>
+								+ Upload Photo
+							</Button>
+						</Flex>
+
+						<Flex gap={2} flexWrap={"wrap"} mb={4}>
+							{editItems.map((item, idx) => {
+								const isCover = editCoverURL === item.imageURL;
+								return (
+									<Box
+										key={idx}
+										position={"relative"}
+										w={"80px"}
+										h={"110px"}
+										borderRadius={"md"}
+										overflow={"hidden"}
+										border={isCover ? "2.5px solid #38BDF8" : "1px solid gray"}
+										cursor={"pointer"}
+										onClick={() => setEditCoverURL(item.imageURL)}
+									>
+										<Image src={item.imageURL} w={"full"} h={"full"} objectFit={"cover"} />
+										{isCover && (
+											<Box position={"absolute"} bottom={0} left={0} right={0} bg={"blue.500"} fontSize={"9px"} fontWeight={"bold"} textAlign={"center"}>
+												COVER
+											</Box>
+										)}
+										<IconButton
+											icon={<BsTrash size={11} />}
+											size={"xs"}
+											colorScheme='red'
+											position={"absolute"}
+											top={1}
+											right={1}
+											onClick={(e) => {
+												e.stopPropagation();
+												handleRemoveEditSlide(idx);
+											}}
+											aria-label='Remove slide'
+										/>
+									</Box>
+								);
+							})}
+						</Flex>
+
+						{userStories.length > 0 && (
+							<>
+								<Divider my={3} borderColor={"whiteAlpha.200"} />
+								<Text fontSize={"xs"} color={"gray.400"} mb={2}>+ Add More From Your Stories:</Text>
+								<Flex gap={2} flexWrap={"wrap"}>
+									{userStories.map((st) => {
+										const checked = addStoryIds.includes(st.id);
+										return (
+											<Box
+												key={st.id}
+												position={"relative"}
+												w={"80px"}
+												h={"110px"}
+												borderRadius={"md"}
+												overflow={"hidden"}
+												border={checked ? "2px solid #48BB78" : "1px solid gray"}
+												cursor={"pointer"}
+												onClick={() => setAddStoryIds((prev) => (checked ? prev.filter((i) => i !== st.id) : [...prev, st.id]))}
+											>
+												<Image src={st.imageURL} w={"full"} h={"full"} objectFit={"cover"} />
+												<Checkbox isChecked={checked} colorScheme='green' position={"absolute"} top={1} right={1} pointerEvents={"none"} />
+											</Box>
+										);
+									})}
+								</Flex>
+							</>
+						)}
+					</ModalBody>
+					<ModalFooter justifyContent={"space-between"}>
+						<Button size={"xs"} colorScheme='red' variant='ghost' leftIcon={<BsTrash />} onClick={() => handleDeleteHighlight(editingHighlight.id)}>
+							Delete Highlight
+						</Button>
+						<Flex gap={2}>
+							<Button size={"sm"} variant='ghost' onClick={() => setEditingHighlight(null)}>Cancel</Button>
+							<Button size={"sm"} colorScheme='blue' isLoading={isSaving} onClick={handleSaveEditedHighlight}>
+								Save Changes
+							</Button>
+						</Flex>
+					</ModalFooter>
 				</ModalContent>
 			</Modal>
 		</Flex>
@@ -189,3 +327,4 @@ const StoryHighlights = ({ userProfile }) => {
 };
 
 export default StoryHighlights;
+
