@@ -265,19 +265,20 @@ const StoriesBar = () => {
 			});
 		}
 
-		const ticker = setInterval(() => {
-			setViewerSongSec((prev) => {
-				if (audio && !audio.paused) {
-					if (audio.currentTime >= start + clipLen) {
-						audio.currentTime = start;
-						return start;
-					}
-					return audio.currentTime;
+				const ticker = setInterval(() => {
+			if (audio && !audio.paused) {
+				if (audio.currentTime < start - 0.2 || audio.currentTime >= start + clipLen) {
+					audio.currentTime = start;
 				}
-				const next = prev + 0.5;
-				return next >= start + clipLen ? start : next;
-			});
-		}, 500);
+				setViewerSongSec(audio.currentTime);
+			} else {
+				setViewerSongSec((prev) => {
+					const next = prev + 0.15;
+					return next >= start + clipLen ? start : next;
+				});
+			}
+		}, 150);
+
 
 		return () => clearInterval(ticker);
 	}, [activeStory?.id]);
@@ -565,7 +566,26 @@ const StoriesBar = () => {
 				<ModalContent bg={"black"} color={"white"} border={"1px solid"} borderColor={"whiteAlpha.300"} overflow={"hidden"}>
 					{activeStory && (
 						<Box position={"relative"} h={"640px"} display={"flex"} flexDirection={"column"} justifyContent={"space-between"}>
-							{activeStory.songURL && <audio ref={viewerAudioRef} src={activeStory.songURL} autoPlay loop />}
+						{activeStory.songURL && (
+	<audio
+		ref={viewerAudioRef}
+		src={activeStory.songURL}
+		loop
+		preload="auto"
+		onLoadedMetadata={(e) => {
+			const start = activeStory.songStartSec || 0;
+			e.target.currentTime = start;
+			setViewerSongSec(start);
+			e.target.muted = isMuted;
+			e.target.play().catch(() => {
+				e.target.muted = true;
+				setIsMuted(true);
+				e.target.play().catch(() => {});
+			});
+		}}
+	/>
+)}
+
 
 							<Flex gap={1} p={2} zIndex={2}>
 								{activeGroup.stories.map((s, i) => (
