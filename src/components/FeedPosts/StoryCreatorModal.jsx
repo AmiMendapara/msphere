@@ -246,9 +246,11 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 	const [musicColorIdx, setMusicColorIdx] = useState(0);
 		const [songLyrics, setSongLyrics] = useState([]);
 			const [selectedLyricIdx, setSelectedLyricIdx] = useState(0);
+				const [lyricManualOffset, setLyricManualOffset] = useState(0);
+
 
 	const [currentPlaybackSec, setCurrentPlaybackSec] = useState(0);
-		const getActiveLyricIndex = (sec) => {
+			const getActiveLyricIndex = (sec) => {
 		if (!songLyrics.length) return 0;
 		const effectiveTime = (songLyrics[0]?.time || 0) + sec;
 		let activeIdx = 0;
@@ -256,8 +258,9 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 			if (songLyrics[i].time <= effectiveTime) activeIdx = i;
 			else break;
 		}
-		return activeIdx;
+		return Math.min(songLyrics.length - 1, Math.max(0, activeIdx + lyricManualOffset));
 	};
+
 	const liveLyricIdx = getActiveLyricIndex(currentPlaybackSec || songStartSec);
 
 
@@ -575,7 +578,8 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
  			musicStyle,
  			musicColor: MUSIC_COLORS[musicColorIdx],
  			 			songLyrics: songLyrics,
- 			lyricBaseOffset: songLyrics[0]?.time || 0,
+ 			 			lyricBaseOffset: songLyrics[liveLyricIdx]?.time ? (songLyrics[liveLyricIdx].time - (currentPlaybackSec || songStartSec)) : (songLyrics[0]?.time || 0),
+
 
 
 				showMusicBadge: musicStyle !== 0,
@@ -779,7 +783,8 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 								}}
 								
 							/>
-						)}{selectedSong && musicStyle !== 0 && (
+						)}
+						{selectedSong && musicStyle !== 0 && (
 							<Box position={"absolute"} left={`${pos.music.x}%`} top={`${pos.music.y}%`} transform={"translate(-50%, -50%)"} cursor={"grab"} zIndex={10} color={MUSIC_COLORS[musicColorIdx]} onMouseDown={() => setDragKey("music")} onTouchStart={() => setDragKey("music")}>
 								{musicStyle === 1 && (
 									<Text fontSize={"lg"} fontWeight={"900"} textAlign={"center"} textShadow={"0 2px 10px rgba(0,0,0,0.9)"} px={4}>
@@ -814,6 +819,7 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 										</Text>
 									</VStack>
 								)}
+
 								{musicStyle === 4 && (
 									<Badge bg={"white"} color={"black"} px={3} py={1} borderRadius={"md"} fontSize={"xs"} fontWeight={"800"}>
 										{selectedSong.name}
@@ -1232,6 +1238,18 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 											{songStartSec}s
 										</Text>
 									</Flex>
+																		{songLyrics.length > 0 && (
+										<Flex justify={"space-between"} align={"center"} mt={2} px={2} py={1} bg={"whiteAlpha.100"} borderRadius={"lg"}>
+											<Text fontSize={"11px"} color={"gray.300"} noOfLines={1} flex={1}>
+												🎤 {songLyrics[liveLyricIdx]?.text}
+											</Text>
+											<Flex gap={1} ml={2}>
+												<Button size={"xs"} onClick={() => setLyricManualOffset((o) => o - 1)}>◀ Prev</Button>
+												<Button size={"xs"} onClick={() => setLyricManualOffset((o) => o + 1)}>Next ▶</Button>
+											</Flex>
+										</Flex>
+									)}
+
 								</Box>
 							)}
 						</Box>
