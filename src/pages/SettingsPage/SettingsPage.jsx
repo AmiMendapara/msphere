@@ -1,19 +1,26 @@
 import {
+	Avatar,
+	Badge,
 	Box,
+	Button,
+	Checkbox,
 	Container,
 	Divider,
 	Flex,
 	Heading,
+	Input,
 	SimpleGrid,
+	Spinner,
 	Switch,
 	Text,
 	VStack,
 } from "@chakra-ui/react";
-import { doc, updateDoc } from "firebase/firestore";
+import { useEffect, useState } from "react";
+import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { firestore } from "../../firebase/firebase";
 import useAuthStore from "../../store/authStore";
 import useShowToast from "../../hooks/useShowToast";
-import { BsBell, BsCheckCircleFill, BsLock, BsPalette } from "react-icons/bs";
+import { BsBell, BsCheckCircleFill, BsEyeSlash, BsLock, BsPalette } from "react-icons/bs";
 
 export const APP_THEMES = [
 	{
@@ -59,14 +66,43 @@ const SettingsPage = () => {
 	const setAuthUser = useAuthStore((state) => state.setUser);
 	const showToast = useShowToast();
 
+	const [connections, setConnections] = useState([]);
+	const [isLoadingUsers, setIsLoadingUsers] = useState(false);
+	const [userSearch, setUserSearch] = useState("");
+
 	const currentTheme = authUser?.appTheme || localStorage.getItem("msphere-theme") || "amoled";
 	const isPrivate = Boolean(authUser?.isPrivate);
+	const storyPrivacy = {
+		mode: authUser?.storyPrivacy?.mode || "everyone",
+		hiddenFrom: Array.isArray(authUser?.storyPrivacy?.hiddenFrom) ? authUser.storyPrivacy.hiddenFrom : [],
+		onlyShareWith: Array.isArray(authUser?.storyPrivacy?.onlyShareWith) ? authUser.storyPrivacy.onlyShareWith : [],
+	};
 	const prefs = {
 		calls: authUser?.notifPrefs?.calls !== false,
 		messages: authUser?.notifPrefs?.messages !== false,
 		reels: authUser?.notifPrefs?.reels !== false,
 		activity: authUser?.notifPrefs?.activity !== false,
 	};
+
+	useEffect(() => {
+		if (!authUser?.uid) return;
+		const followers = Array.isArray(authUser.followers) ? authUser.followers : [];
+		const following = Array.isArray(authUser.following) ? authUser.following : [];
+		const uniqueIds = [...new Set([...followers, ...following])].filter((id) => id !== authUser.uid);
+		if (uniqueIds.length === 0) {
+			setConnections([]);
+			return;
+		}
+		setIsLoadingUsers(true);
+		getDocs(query(collection(firestore, "users"), where("uid", "in", uniqueIds.slice(0, 30))))
+			.then((snap) => {
+				const list = [];
+				snap.forEach((d) => list.push(d.data()));
+				setConnections(list);
+			})
+			.catch(() => {})
+			.finally(() => setIsLoadingUsers(false));
+	}, [authUser?.uid]);
 
 	const saveUserSetting = async (patchObj, msg) => {
 		if (!authUser?.uid) return;
@@ -87,17 +123,48 @@ const SettingsPage = () => {
 		saveUserSetting({ appTheme: themeId }, "App theme updated!");
 	};
 
+	const handleStoryModeChange = (newMode) => {
+		saveUserSetting(
+			{ storyPrivacy: { ...storyPrivacy, mode: newMode } },
+			newMode === "hide"
+				? "Story mode: Hide from selected"
+				: newMode === "only"
+				? "Story mode: Only share with selected"
+				: "Story mode: Visible to all followers"
+		);
+	};
+
+	const toggleStoryUser = (targetUid) => {
+		if (storyPrivacy.mode === "hide") {
+			const exists = storyPrivacy.hiddenFrom.includes(targetUid);
+			const nextList = exists
+				? storyPrivacy.hiddenFrom.filter((id) => id !== targetUid)
+				: [...storyPrivacy.hiddenFrom, targetUid];
+			saveUserSetting({ storyPrivacy: { ...storyPrivacy, hiddenFrom: nextList } });
+		} else if (storyPrivacy.mode === "only") {
+			const exists = storyPrivacy.onlyShareWith.includes(targetUid);
+			const nextList = exists
+				? storyPrivacy.onlyShareWith.filter((id) => id !== targetUid)
+				: [...storyPrivacy.onlyShareWith, targetUid];
+			saveUserSetting({ storyPrivacy: { ...storyPrivacy, onlyShareWith: nextList } });
+		}
+	};
+
+	const filteredUsers = connections.filter(
+		(u) =>
+			u.username?.toLowerCase().includes(userSearch.toLowerCase()) ||
+			u.fullName?.toLowerCase().includes(userSearch.toLowerCase())
+	);
 	return (
 		<Container maxW={"container.sm"} py={6} px={4}>
 			<Heading size={"lg"} mb={1}>
 				Settings ⚙️
 			</Heading>
 			<Text fontSize={"xs"} opacity={0.7} mb={6}>
-				Customize your MSphere theme, account privacy, and notifications
+				Customize your MSphere theme, privacy, story audience, and notifications
 			</Text>
 
 			<VStack spacing={6} align={"stretch"}>
-				{/* 1. APP THEMES */}
 				<Box p={4} borderRadius={"xl"} border={"1px solid"} borderColor={"whiteAlpha.300"} bg={"whiteAlpha.50"}>
 					<Flex align={"center"} gap={2} mb={3}>
 						<BsPalette size={18} />
@@ -134,7 +201,6 @@ const SettingsPage = () => {
 					</SimpleGrid>
 				</Box>
 
-				{/* 2. ACCOUNT PRIVACY */}
 				<Box p={4} borderRadius={"xl"} border={"1px solid"} borderColor={"whiteAlpha.300"} bg={"whiteAlpha.50"}>
 					<Flex align={"center"} gap={2} mb={3}>
 						<BsLock size={18} />
@@ -165,7 +231,115 @@ const SettingsPage = () => {
 					</Flex>
 				</Box>
 
-				{/* 3. PUSH NOTIFICATIONS */}
+				<Box p={4} borderRadius={"xl"} border={"1px solid"} borderColor={"whiteAlpha.300"} bg={"whiteAlpha.50"}>
+					<Flex align={"center"} justify={"space-between"} mb={3}>
+						<Flex align={"center"} gap={2}>
+							<BsEyeSlash size={18} />
+							<Heading size={"sm"}>Story Privacy 👁️</Heading>
+						</Flex>
+						{storyPrivacy.mode === "hide" && (
+							<Badge colorScheme='red' borderRadius='full' px={2}>
+								Hidden from {storyPrivacy.hiddenFrom.length}
+							</Badge>
+						)}
+						{storyPrivacy.mode === "only" && (
+							<Badge colorScheme='green' borderRadius='full' px={2}>
+								Shared with {storyPrivacy.onlyShareWith.length}
+							</Badge>
+						)}
+					</Flex>
+
+					<Flex gap={2} flexWrap={"wrap"} mb={3}>
+						<Button
+							size={"xs"}
+							borderRadius={"full"}
+							colorScheme={storyPrivacy.mode === "everyone" ? "blue" : "gray"}
+							variant={storyPrivacy.mode === "everyone" ? "solid" : "outline"}
+							onClick={() => handleStoryModeChange("everyone")}
+						>
+							🌐 All Followers
+						</Button>
+						<Button
+							size={"xs"}
+							borderRadius={"full"}
+							colorScheme={storyPrivacy.mode === "hide" ? "red" : "gray"}
+							variant={storyPrivacy.mode === "hide" ? "solid" : "outline"}
+							onClick={() => handleStoryModeChange("hide")}
+						>
+							🙈 Hide Story From
+						</Button>
+						<Button
+							size={"xs"}
+							borderRadius={"full"}
+							colorScheme={storyPrivacy.mode === "only" ? "green" : "gray"}
+							variant={storyPrivacy.mode === "only" ? "solid" : "outline"}
+							onClick={() => handleStoryModeChange("only")}
+						>
+							💚 Only Share With
+						</Button>
+					</Flex>
+
+					{storyPrivacy.mode !== "everyone" && (
+						<Box mt={3} p={3} borderRadius={"lg"} bg={"blackAlpha.400"} border={"1px solid"} borderColor={"whiteAlpha.200"}>
+							<Text fontSize={"xs"} opacity={0.8} mb={2}>
+								{storyPrivacy.mode === "hide"
+									? "Select users who will NOT see your stories:"
+									: "Select users who CAN see your stories:"}
+							</Text>
+							<Input
+								size={"xs"}
+								placeholder='Search followers/following...'
+								value={userSearch}
+								onChange={(e) => setUserSearch(e.target.value)}
+								mb={2.5}
+								borderRadius={"full"}
+							/>
+							{isLoadingUsers ? (
+								<Flex justify={"center"} py={4}><Spinner size={"sm"} /></Flex>
+							) : filteredUsers.length === 0 ? (
+								<Text fontSize={"xs"} color={"gray.400"} textAlign={"center"} py={3}>
+									No followers or following users found.
+								</Text>
+							) : (
+								<VStack align={"stretch"} spacing={1.5} maxH={"180px"} overflowY={"auto"}>
+									{filteredUsers.map((u) => {
+										const isSelected =
+											storyPrivacy.mode === "hide"
+												? storyPrivacy.hiddenFrom.includes(u.uid)
+												: storyPrivacy.onlyShareWith.includes(u.uid);
+										return (
+											<Flex
+												key={u.uid}
+												p={1.5}
+												borderRadius={"md"}
+												align={"center"}
+												justify={"space-between"}
+												cursor={"pointer"}
+												bg={isSelected ? "whiteAlpha.200" : "transparent"}
+												_hover={{ bg: "whiteAlpha.100" }}
+												onClick={() => toggleStoryUser(u.uid)}
+											>
+												<Flex align={"center"} gap={2}>
+													<Avatar src={u.profilePicURL} size={"xs"} />
+													<Box>
+														<Text fontSize={"xs"} fontWeight={"bold"}>{u.username}</Text>
+														<Text fontSize={"10px"} opacity={0.7}>{u.fullName}</Text>
+													</Box>
+												</Flex>
+												<Checkbox
+													isChecked={isSelected}
+													colorScheme={storyPrivacy.mode === "hide" ? "red" : "green"}
+													pointerEvents={"none"}
+												/>
+											</Flex>
+										);
+									})}
+								</VStack>
+							)}
+						</Box>
+					)}
+				</Box>
+
 				<Box p={4} borderRadius={"xl"} border={"1px solid"} borderColor={"whiteAlpha.300"} bg={"whiteAlpha.50"}>
 					<Flex align={"center"} gap={2} mb={3}>
 						<BsBell size={18} />
