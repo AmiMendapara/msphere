@@ -4,7 +4,7 @@ import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, ge
 import { firestore, registerPushNotifications, sendPushAlert } from "../../firebase/firebase";
 import useAuthStore from "../../store/authStore";
 import useShowToast from "../../hooks/useShowToast";
-import { BsCameraVideo, BsChevronLeft, BsChevronRight, BsHeart, BsHeartFill, BsImage, BsPaperclip, BsPlayFill, BsPlusLg, BsSearch, BsSend, BsTelephone, BsTv } from "react-icons/bs";
+import { BsCameraVideo, BsChevronLeft, BsChevronRight, BsHeart, BsHeartFill, BsImage, BsMicFill, BsPaperclip, BsPencil, BsPlayFill, BsPlusLg, BsReply, BsSearch, BsSend, BsStopCircleFill, BsTelephone, BsTrash, BsTv } from "react-icons/bs";
 import { AiOutlineFile } from "react-icons/ai";
 import { useNavigate } from "react-router-dom";
 import CallModal from "../../components/Chat/CallModal";
@@ -77,6 +77,18 @@ const ChatPage = () => {
 	const [activeCall, setActiveCall] = useState(null);
 	const [incomingCall, setIncomingCall] = useState(null);
 	const [, setTick] = useState(0);
+		const [replyingTo, setReplyingTo] = useState(null);
+	const [editingMsg, setEditingMsg] = useState(null);
+	const [heartBurstMsgId, setHeartBurstMsgId] = useState(null);
+	const [isRecording, setIsRecording] = useState(false);
+	const [recordingSec, setRecordingSec] = useState(0);
+
+	const inputRef = useRef(null);
+	const lastTapRef = useRef({ id: null, time: 0 });
+	const mediaRecorderRef = useRef(null);
+	const audioChunksRef = useRef(new Array());
+	const recordTimerRef = useRef(null);
+
 
 	// Shared Reel Player Modal State
 	const [openedSharedReel, setOpenedSharedReel] = useState(null);
@@ -383,6 +395,145 @@ const ChatPage = () => {
 		setShowFullEmojiDrawer(false);
 		setCustomEmojiInput("");
 	};
+		const handleMessageDoubleTap = (msg) => {
+		const now = Date.now();
+		if (lastTapRef.current.id === msg.id && now - lastTapRef.current.time < 320) {
+			setHeartBurstMsgId(msg.id);
+			handleReactToMessage(msg, "❤️");
+			setTimeout(() => setHeartBurstMsgId(null), 700);
+			lastTapRef.current = { id: null, time: 0 };
+		} else {
+			lastTapRef.current = { id: msg.id, time: now };
+		}
+	};
+
+	const handleDeleteMessage = async (msg) => {
+		if (!authUser || !selectedUser) return;
+		if (!window.confirm("Unsend this message for everyone?")) return;
+		const convId = getConversationId(authUser.uid, selectedUser.uid);
+		try {
+			await deleteDoc(doc(firestore, "conversations", convId, "messages", msg.id));
+			await updateDoc(doc(firestore, "conversations", convId), {
+				lastMessage: "🚫 Message unsent",
+				updatedAt: Date.now(),
+			}).catch(() => {});
+			showToast("Unsent", "Message removed", "info");
+		} catch (e) {
+			showToast("Error", e.message, "error");
+		}
+	};
+
+	const handleStartEditMessage = (msg) => {
+		setEditingMsg(msg);
+		setReplyingTo(null);
+		setText(msg.text || "");
+		setTimeout(() => inputRef.current?.focus(), 80);
+	};
+
+	const handleStartReplyMessage = (msg) => {
+		const preview = msg.text
+			? msg.text
+			: msg.sharedMedia
+			? `${msg.sharedMedia.type === "reel" ? "🎬 Reel" : "🖼️ Post"} by @${msg.sharedMedia.ownerUsername}`
+			: msg.attachment?.type === "audio"
+			? "🎤 Voice message"
+			: msg.attachment
+			? `📎 ${msg.attachment.type}`
+			: "Message";
+
+		setReplyingTo({
+			id: msg.id,
+			senderName: msg.senderId === authUser.uid ? authUser.username : selectedUser.username,
+			preview,
+		});
+		setEditingMsg(null);
+		setTimeout(() => inputRef.current?.focus(), 80);
+	};
+
+	const startVoiceRecording = async () => {
+		if (isRecording || !selectedUser) return;
+		try {
+			const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+			const recorder = new MediaRecorder(stream);
+			mediaRecorderRef.current = recorder;
+			audioChunksRef.current = new Array();
+
+			recorder.ondataavailable = (e) => {
+				if (e.data.size > 0) audioChunksRef.current.push(e.data);
+			};
+
+			recorder.onstop = async () => {
+				stream.getTracks().forEach((t) => t.stop());
+				const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+				if (audioBlob.size < 500) return;
+
+				const reader = new FileReader();
+				reader.onload = async () => {
+					const convId = getConversationId(authUser.uid, selectedUser.uid);
+					setIsSending(true);
+					try {
+						await setDoc(doc(firestore, "conversations", convId), {
+							participants: new Array(authUser.uid, selectedUser.uid),
+							lastMessage: "🎤 Voice message",
+							updatedAt: Date.now(),
+							unreadBy: arrayUnion(selectedUser.uid),
+						}, { merge: true });
+
+												await addDoc(collection(firestore, "conversations", convId, "messages"), {
+							senderId: authUser.uid,
+							text: "",
+							attachment: { type: "audio", url: reader.result, name: `Voice (${recordingSec}s)` },
+							replyTo: replyingTo || null,
+							createdAt: Date.now(),
+							seen: false,
+						});
+
+
+						sendPushAlert({
+							recipientUid: selectedUser.uid,
+							title: `🎤 Voice message from @${authUser.username}`,
+							body: "Sent a voice note",
+							url: "/messages",
+							category: "messages",
+						});
+						setReplyingTo(null);
+					} catch (err) {
+						showToast("Error", err.message, "error");
+					} finally {
+						setIsSending(false);
+					}
+				};
+				reader.readAsDataURL(audioBlob);
+			};
+
+			recorder.start();
+			setIsRecording(true);
+			setRecordingSec(0);
+			recordTimerRef.current = setInterval(() => {
+				setRecordingSec((s) => {
+					if (s >= 45) {
+						stopVoiceRecording();
+						return 45;
+					}
+					return s + 1;
+				});
+			}, 1000);
+		} catch (err) {
+			showToast("Mic Error", "Please allow microphone permission.", "error");
+		}
+	};
+
+	const stopVoiceRecording = () => {
+		if (recordTimerRef.current) {
+			clearInterval(recordTimerRef.current);
+			recordTimerRef.current = null;
+		}
+		if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+			mediaRecorderRef.current.stop();
+		}
+		setIsRecording(false);
+	};
+
 
 	const handleLikeOpenedReel = async () => {
 		if (!openedSharedReel || !authUser) return;
@@ -463,6 +614,25 @@ const ChatPage = () => {
 		const convId = getConversationId(authUser.uid, selectedUser.uid);
 		if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
 		try {
+						if (editingMsg) {
+				if (!text.trim()) {
+					setIsSending(false);
+					return;
+				}
+				await updateDoc(doc(firestore, "conversations", convId, "messages", editingMsg.id), {
+					text: text.trim(),
+					edited: true,
+				});
+				await updateDoc(doc(firestore, "conversations", convId), {
+					lastMessage: `✏️ ${text.trim()}`,
+					updatedAt: Date.now(),
+				}).catch(() => {});
+				setEditingMsg(null);
+				setText("");
+				setIsSending(false);
+				return;
+			}
+
 			let finalAttachment = attachment || null;
 			if (attachment && attachment.url.length > 650 * 1024) {
 				const CHUNK_SIZE = 650 * 1024;
@@ -483,18 +653,26 @@ const ChatPage = () => {
 				unreadBy: arrayUnion(selectedUser.uid),
 				typing: { [authUser.uid]: false },
 			}, { merge: true });
-			await addDoc(collection(firestore, "conversations", convId, "messages"), {
-				senderId: authUser.uid, text: text.trim(), attachment: finalAttachment, createdAt: Date.now(), seen: false,
+						await addDoc(collection(firestore, "conversations", convId, "messages"), {
+				senderId: authUser.uid,
+				text: text.trim(),
+				attachment: finalAttachment,
+				replyTo: replyingTo || null,
+				createdAt: Date.now(),
+				seen: false,
 			});
-			   	sendPushAlert({
-   		recipientUid: selectedUser.uid,
-   		title: `New message from @${authUser.username}`,
-   		body: text.trim() || `Sent a ${attachment?.type || "media"}`,
-   		url: "/chat",
-   	});
+			sendPushAlert({
+				recipientUid: selectedUser.uid,
+				title: `New message from @${authUser.username}`,
+				body: text.trim() || `Sent a ${attachment?.type || "media"}`,
+				url: "/messages",
+				category: "messages",
+			});
 
 			setText("");
 			setAttachment(null);
+			setReplyingTo(null);
+
 		} catch (error) { showToast("Error", error.message, "error"); } finally { setIsSending(false); }
 	};
 
@@ -817,44 +995,75 @@ const ChatPage = () => {
 													</Box>
 												)}
 
-												{(msg.text || msg.attachment) && (
-													<Box maxW={"280px"} bg={msg.senderId === authUser.uid ? "blue.500" : "whiteAlpha.200"} color={"white"} px={4} py={2} borderRadius={"18px"}>
+																								{(msg.text || msg.attachment) && (
+													<Box
+														maxW={"280px"}
+														bg={msg.senderId === authUser.uid ? "blue.500" : "whiteAlpha.200"}
+														color={"white"}
+														px={4}
+														py={2}
+														borderRadius={"18px"}
+														cursor={"pointer"}
+														onClick={() => handleMessageDoubleTap(msg)}
+													>
+														{msg.replyTo && (
+															<Box bg={"blackAlpha.400"} borderLeft={"3px solid"} borderColor={"blue.300"} px={2.5} py={1} borderRadius={"md"} mb={1.5} fontSize={"xs"}>
+																<Text fontWeight={"bold"} color={"blue.200"} fontSize={"10px"}>↩️ {msg.replyTo.senderName}</Text>
+																<Text noOfLines={1} opacity={0.85}>{msg.replyTo.preview}</Text>
+															</Box>
+														)}
 														{msg.attachment?.type === "image" && <Image src={msg.attachment.url} borderRadius={"md"} mb={msg.text ? 2 : 0} maxH={"250px"} />}
 														{msg.attachment?.type === "video" && (
 															msg.attachment.url
 																? <video src={msg.attachment.url} controls style={{ maxHeight: "250px", borderRadius: "8px", marginBottom: msg.text ? "8px" : "0" }} />
 																: <Button size={"xs"} onClick={() => handleDownloadChunked(msg.attachment)}>Download Video ({msg.attachment.name})</Button>
 														)}
+														{msg.attachment?.type === "audio" && (
+															<audio src={msg.attachment.url} controls style={{ height: "34px", maxWidth: "220px", marginBottom: msg.text ? "6px" : "0" }} />
+														)}
 														{msg.attachment?.type === "file" && (
 															<Flex cursor={"pointer"} onClick={() => handleDownloadChunked(msg.attachment)} align={"center"} gap={2} bg={"blackAlpha.400"} p={2} borderRadius={"md"} mb={msg.text ? 2 : 0}>
 																<AiOutlineFile size={20} /><Text fontSize={"xs"} textDecoration={"underline"}>{msg.attachment.name}</Text>
 															</Flex>
 														)}
-														{msg.text && <Text fontSize={"sm"}>{msg.text}</Text>}
+														{msg.text && (
+															<Text fontSize={"sm"}>
+																{msg.text}
+																{msg.edited && <Text as='span' fontSize={"10px"} opacity={0.7} ml={1.5}>(edited)</Text>}
+															</Text>
+														)}
 													</Box>
 												)}
 											</Box>
 
-											<Box
-												cursor={"pointer"}
-												opacity={0.6}
-												_hover={{ opacity: 1 }}
-												fontSize={"14px"}
-												px={1}
-												onClick={() => {
-													if (reactPickerMsgId === msg.id) {
-														setReactPickerMsgId(null);
-														setShowFullEmojiDrawer(false);
-													} else {
-														setReactPickerMsgId(msg.id);
-														setShowFullEmojiDrawer(false);
-														setCustomEmojiInput("");
-													}
-												}}
-												title='React'
-											>
-												😊
-											</Box>
+											<Flex align={"center"} gap={0.5} opacity={0.65} _hover={{ opacity: 1 }}>
+												<Box
+													cursor={"pointer"}
+													fontSize={"14px"}
+													px={1}
+													onClick={() => {
+														if (reactPickerMsgId === msg.id) {
+															setReactPickerMsgId(null);
+															setShowFullEmojiDrawer(false);
+														} else {
+															setReactPickerMsgId(msg.id);
+															setShowFullEmojiDrawer(false);
+															setCustomEmojiInput("");
+														}
+													}}
+													title='React'
+												>
+													😊
+												</Box>
+												<IconButton icon={<BsReply size={14} />} size={"xs"} variant='ghost' onClick={() => handleStartReplyMessage(msg)} aria-label='Reply' />
+												{isMe && msg.text && !msg.sharedMedia && (
+													<IconButton icon={<BsPencil size={12} />} size={"xs"} variant='ghost' onClick={() => handleStartEditMessage(msg)} aria-label='Edit' />
+												)}
+												{isMe && (
+													<IconButton icon={<BsTrash size={12} />} size={"xs"} variant='ghost' color='red.300' onClick={() => handleDeleteMessage(msg)} aria-label='Unsend' />
+												)}
+											</Flex>
+
 										</Flex>
 
 										{reactionsList.length > 0 && (
@@ -906,17 +1115,50 @@ const ChatPage = () => {
 								<CloseButton size={"sm"} onClick={() => setAttachment(null)} />
 							</Flex>
 						)}
-						<Flex as='form' onSubmit={handleSendMessage} p={3} borderTop={"1px solid"} borderColor={"whiteAlpha.300"} gap={2} align={"center"}>
+						{replyingTo && (
+	<Flex px={4} py={1.5} bg={"whiteAlpha.150"} borderTop={"1px solid"} borderColor={"whiteAlpha.200"} align={"center"} justify={"space-between"}>
+		<Box fontSize={"xs"}>
+			<Text fontWeight={"bold"} color={"blue.300"}>Replying to @{replyingTo.senderName}</Text>
+			<Text noOfLines={1} color={"gray.300"}>{replyingTo.preview}</Text>
+		</Box>
+		<CloseButton size={"sm"} onClick={() => setReplyingTo(null)} />
+	</Flex>
+)}
+{editingMsg && (
+	<Flex px={4} py={1.5} bg={"blue.900"} borderTop={"1px solid"} borderColor={"blue.400"} align={"center"} justify={"space-between"}>
+		<Text fontSize={"xs"} fontWeight={"bold"} color={"blue.200"}>✏️ Editing message...</Text>
+		<CloseButton size={"sm"} onClick={() => { setEditingMsg(null); setText(""); }} />
+	</Flex>
+)}
+
+											<Flex as='form' onSubmit={handleSendMessage} p={3} borderTop={"1px solid"} borderColor={"whiteAlpha.300"} gap={2} align={"center"}>
 							<input type='file' accept='image/*,video/*' hidden ref={mediaInputRef} onChange={(e) => handleFileSelect(e, "media")} />
 							<input type='file' hidden ref={fileInputRef} onChange={(e) => handleFileSelect(e, "file")} />
-							<IconButton icon={<BsImage />} aria-label='Photo or video' variant='ghost' onClick={() => mediaInputRef.current.click()} />
-							<IconButton icon={<BsPaperclip />} aria-label='Attach file' variant='ghost' onClick={() => fileInputRef.current.click()} />
-							<Input placeholder='Message...' value={text} onChange={handleTextChange} borderRadius={"full"} bg={"whiteAlpha.100"} border={"none"} />
-							<IconButton type='submit' icon={<BsSend />} aria-label='Send' colorScheme='blue' borderRadius={"full"} isLoading={isSending} />
-						</Flex>
+
+							{isRecording ? (
+								<Flex flex={1} bg={"red.900"} px={4} py={2} borderRadius={"full"} align={"center"} justify={"space-between"}>
+									<Flex align={"center"} gap={2}>
+										<BsStopCircleFill color='#FC8181' />
+										<Text fontSize={"xs"} fontWeight={"bold"} color={"white"}>Recording Voice... {recordingSec}s</Text>
+									</Flex>
+									<Button size={"xs"} colorScheme='red' leftIcon={<BsSend />} onClick={stopVoiceRecording}>
+										Send Voice
+									</Button>
+								</Flex>
+							) : (
+								<>
+									<IconButton icon={<BsImage />} aria-label='Photo or video' variant='ghost' onClick={() => mediaInputRef.current.click()} />
+									<IconButton icon={<BsPaperclip />} aria-label='Attach file' variant='ghost' onClick={() => fileInputRef.current.click()} />
+									<IconButton icon={<BsMicFill />} aria-label='Voice Note' variant='ghost' color='pink.300' onClick={startVoiceRecording} />
+									<Input ref={inputRef} placeholder={editingMsg ? 'Edit your message...' : 'Message...'} value={text} onChange={handleTextChange} borderRadius={"full"} bg={"whiteAlpha.100"} border={"none"} />
+									<IconButton type='submit' icon={<BsSend />} aria-label='Send' colorScheme='blue' borderRadius={"full"} isLoading={isSending} />
+								</>
+							)}
+							</Flex>
 					</>
 				)}
-			</Flex>
+						</Flex>
+
 
 			{/* Co-Watch Reels Party Modal */}
 			<Modal isOpen={isWatchPartyOpen} onClose={() => setIsWatchPartyOpen(false)} isCentered size={"md"}>
