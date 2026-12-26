@@ -413,8 +413,9 @@ const ReelsPage = () => {
 			<audio ref={reelAudioRef} loop />
 			<input type='file' accept='video/*' hidden ref={videoInputRef} onChange={handleSelectVideo} />
 
-			{/* Top Search Bar + Category Pills + Sound + Create */}
-			<Box position={"fixed"} top={0} left={{ base: "70px", md: "240px" }} right={0} zIndex={20} bg={"blackAlpha.800"} backdropFilter='blur(8px)' px={3} py={2} borderBottom={"1px solid"} borderColor={"whiteAlpha.200"}>
+						{/* Top Search Bar + Category Pills + Sound + Create */}
+			<Box position={"fixed"} top={{ base: "56px", md: 0 }} left={{ base: 0, md: "240px" }} right={0} zIndex={20} bg={"blackAlpha.900"} backdropFilter='blur(8px)' px={3} py={2} borderBottom={"1px solid"} borderColor={"whiteAlpha.200"}>
+
 				<Flex gap={2} align={"center"} justify={"space-between"} maxW={"700px"} mx={"auto"} mb={2}>
 					<Flex as='form' onSubmit={handleSearchSubmit} flex={1} gap={1}>
 						<Input
@@ -480,9 +481,10 @@ const ReelsPage = () => {
 						}
 					}}
 				>
-					{currentReel?.isYouTube && initialVideoIdRef.current && (
-						<Flex position={"fixed"} top={0} bottom={0} right={0} left={{ base: "70px", md: "240px" }} align={"center"} justify={"center"} pt={16} pb={2} pointerEvents={"none"} zIndex={2}>
-							<Box h={{ base: "80vh", md: "84vh" }} w={{ base: "85vw", sm: "375px" }} maxW={"100%"} borderRadius={"xl"} overflow={"hidden"} pointerEvents={"none"} bg={"black"}>
+									{currentReel?.isYouTube && initialVideoIdRef.current && (
+						<Flex position={"fixed"} top={0} bottom={0} right={0} left={{ base: 0, md: "240px" }} align={"center"} justify={"center"} pt={{ base: "130px", md: 16 }} pb={{ base: "65px", md: 2 }} pointerEvents={"none"} zIndex={2}>
+							<Box h={{ base: "calc(100vh - 205px)", md: "84vh" }} w={{ base: "92vw", sm: "375px" }} maxW={"100%"} borderRadius={"xl"} overflow={"hidden"} pointerEvents={"none"} bg={"black"}>
+
 								<iframe
 									key={currentTerm}
 									ref={iframeRef}
@@ -505,13 +507,14 @@ const ReelsPage = () => {
 							? (reel.likes?.length || 0)
 							: reel.likesCount + (likedFeedIds[reel.id] ? 1 : 0);
 
-						return (
-							<Flex key={reel.id} h={"100vh"} w={"full"} align={"center"} justify={"center"} css={{ scrollSnapAlign: "start" }} pt={16} pb={2}>
+												return (
+							<Flex key={reel.id} h={"100vh"} w={"full"} align={"center"} justify={"center"} css={{ scrollSnapAlign: "start" }} pt={{ base: "130px", md: 16 }} pb={{ base: "65px", md: 2 }}>
 								<Box
 									position={"relative"}
-									h={{ base: "80vh", md: "84vh" }}
-									w={{ base: "85vw", sm: "375px" }}
+									h={{ base: "calc(100vh - 205px)", md: "84vh" }}
+									w={{ base: "92vw", sm: "375px" }}
 									maxW={"100%"}
+
 									bg={isCurrent && reel.isYouTube ? "transparent" : "gray.900"}
 									borderRadius={"xl"}
 									overflow={"hidden"}
