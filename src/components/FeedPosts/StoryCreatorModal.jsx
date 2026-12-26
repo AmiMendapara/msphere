@@ -208,6 +208,7 @@ export const DEFAULT_POS = {
 	poll: { x: 46, y: 56 },
 	question: { x: 46, y: 68 },
 	text: { x: 46, y: 50 },
+	quiz: { x: 50, y: 60 },
 };
 
 export const formatCountdown = (targetMs) => {
@@ -291,6 +292,10 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 
 	const [hashtagText, setHashtagText] = useState("");
 	const [pollQuestion, setPollQuestion] = useState("");
+		const [quizQuestion, setQuizQuestion] = useState("");
+	const [quizOptions, setQuizOptions] = useState(["", "", ""]);
+	const [quizCorrectIdx, setQuizCorrectIdx] = useState(0);
+
 	const [questionPrompt, setQuestionPrompt] = useState("");
 	const [countdownTitle, setCountdownTitle] = useState("");
 	const [countdownTarget, setCountdownTarget] = useState("");
@@ -555,8 +560,18 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 				textAnim,
 				hashtag: hashtagText.trim().replace(/^#/, ""),
 				pollQuestion: pollQuestion.trim(),
+				
 				pollYes: [],
 				pollNo: [],
+								quiz: quizQuestion.trim() && quizOptions.filter((o) => o.trim()).length >= 2
+					? {
+						question: quizQuestion.trim(),
+						options: quizOptions.map((o) => o.trim()).filter(Boolean),
+						correctIndex: quizCorrectIdx,
+						votes: {},
+					}
+					: null,
+
 				questionPrompt: questionPrompt.trim(),
 				countdownTitle: countdownTitle.trim(),
 				countdownMs,
@@ -832,6 +847,20 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 								</Box>
 							</Box>
 						)}
+						{quizQuestion && (
+    <Box position={"absolute"} left={`${(pos.quiz || { x: 50, y: 60 }).x}%`} top={`${(pos.quiz || { x: 50, y: 60 }).y}%`} transform={"translate(-50%, -50%)"} bg={"white"} color={"black"} borderRadius={"xl"} boxShadow={"xl"} w={"205px"} overflow={"hidden"} cursor={"grab"} zIndex={10} onMouseDown={() => setDragKey("quiz")} onTouchStart={() => setDragKey("quiz")}>
+        <Box bg={"purple.600"} color={"white"} px={2} py={1.5} textAlign={"center"} fontSize={"xs"} fontWeight={"bold"}>{quizQuestion}</Box>
+        <VStack p={2} spacing={1} align={"stretch"}>
+            {quizOptions.map((opt, idx) => opt.trim() && (
+                <Box key={idx} px={2} py={1} borderRadius={"md"} bg={quizCorrectIdx === idx ? "green.100" : "gray.100"} fontSize={"11px"} fontWeight={"600"}>
+                    {opt} {quizCorrectIdx === idx && "✅"}
+                </Box>
+            ))}
+        </VStack>
+        <Box position={"absolute"} top={"2px"} right={"4px"} bg={"red.500"} color={"white"} borderRadius={"full"} w={"16px"} h={"16px"} fontSize={"10px"} display={"flex"} alignItems={"center"} justifyContent={"center"} cursor={"pointer"} onClick={(e) => { e.stopPropagation(); setQuizQuestion(""); setQuizOptions(["", "", ""]); }}>×</Box>
+    </Box>
+)}
+
 
 						{questionPrompt && (
 							<Box position={"absolute"} left={`${pos.question.x}%`} top={`${pos.question.y}%`} transform={"translate(-50%, -50%)"} bg={"white"} color={"black"} px={3} py={2} borderRadius={"lg"} boxShadow={"lg"} w={"200px"} textAlign={"center"} cursor={"grab"} zIndex={10} onMouseDown={() => setDragKey("question")} onTouchStart={() => setDragKey("question")}>
@@ -1220,7 +1249,8 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 					{mode === "stickers" && (
 						<Box bg={"#18181B"} p={3} borderTop={"1px solid"} borderColor={"whiteAlpha.200"}>
 							<Flex gap={1} overflowX={"auto"} mb={2}>
-								{["gif", "poll", "questions", "hashtag", "countdown"].map((tab) => (
+							{["gif", "poll", "quiz", "questions", "hashtag", "countdown"].map((tab) => (
+
 									<Button key={tab} size={"xs"} borderRadius={"full"} textTransform={"capitalize"} colorScheme={stickerTab === tab ? "blue" : "gray"} onClick={() => { setStickerTab(tab); if (tab === "gif" && liveStickers.length === 0) searchRealStickers("simple"); }}>
 										{tab}
 									</Button>
@@ -1244,6 +1274,20 @@ const StoryCreatorModal = ({ isOpen, onClose, selectedMedia, setSelectedMedia, a
 								</>
 							)}
 							{stickerTab === "poll" && <Input size={"xs"} placeholder='Ask YES/NO poll...' value={pollQuestion} onChange={(e) => setPollQuestion(e.target.value)} bg={"blackAlpha.600"} border={"none"} />}
+							{stickerTab === "quiz" && (
+    <VStack spacing={1.5} align={"stretch"}>
+        <Input size={"xs"} placeholder='Quiz question...' value={quizQuestion} onChange={(e) => setQuizQuestion(e.target.value)} bg={"blackAlpha.600"} border={"none"} />
+        {quizOptions.map((opt, idx) => (
+            <Flex key={idx} gap={1.5}>
+                <Button size={"xs"} colorScheme={quizCorrectIdx === idx ? "green" : "gray"} onClick={() => setQuizCorrectIdx(idx)}>
+                    {quizCorrectIdx === idx ? "✓" : idx + 1}
+                </Button>
+                <Input size={"xs"} placeholder={`Option ${idx + 1}`} value={opt} onChange={(e) => { const arr = [...quizOptions]; arr[idx] = e.target.value; setQuizOptions(arr); }} bg={"blackAlpha.600"} border={"none"} />
+            </Flex>
+        ))}
+    </VStack>
+)}
+
 							{stickerTab === "questions" && <Input size={"xs"} placeholder='Ask a question...' value={questionPrompt} onChange={(e) => setQuestionPrompt(e.target.value)} bg={"blackAlpha.600"} border={"none"} />}
 							{stickerTab === "hashtag" && <Input size={"xs"} placeholder='#Hashtag...' value={hashtagText} onChange={(e) => setHashtagText(e.target.value)} bg={"blackAlpha.600"} border={"none"} />}
 							{stickerTab === "countdown" && (
